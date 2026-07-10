@@ -9,67 +9,166 @@ class QalamDashboard extends StatefulWidget {
 }
 
 class _QalamDashboardState extends State<QalamDashboard> {
+  // === 1. متغيرات المحادثة ===
   final TextEditingController _chatController = TextEditingController();
   final ScrollController _chatScrollController = ScrollController();
+  String _selectedExpiry = '1_day';
+  final Map<String, String> _expiryOptions = {'1_day': 'يوم', '7_days': 'أسبوع', '30_days': 'شهر'};
 
-  // متغيرات حالة المهام (لتجنب أخطاء الـ Checkbox)
-  bool isUworldChecked = true;
-  bool isReviewChecked = false;
-  bool isCardioChecked = false;
-
-  // متغير حالة خيارات بنك الأسئلة
+  // === 2. متغيرات بنك الأسئلة والتقييم ===
   int selectedQBankOption = 0;
+  bool hasAnswered = false;
+  int correctOption = 1;
+  String questionText = 'Loading active question...';
+  String opt1 = 'Loading...'; String opt2 = 'Loading...'; String opt3 = 'Loading...';
 
-  Stream<List<Map<String, dynamic>>>? _chatStream;
+  // === 3. متغيرات المهام الأكاديمية (الآن أصبحت ديناميكية) ===
+  Map<String, bool> myTasks = {
+    'uworld_1': false,
+    'review_inc': false,
+    'cardio_path': false,
+  };
+
+  // === 4. بيانات الملفات الشخصية ===
+  String myName = 'جاري التحميل...';
+  String drName = 'Loading...';
+  String drBio = 'Loading...';
+
+  // === 5. الاتصال بقاعدة البيانات ===
+  final _supabase = Supabase.instance.client;
+  String? get myUserId => _supabase.auth.currentUser?.id;
+  final String drLamiaId = '00000000-0000-0000-0000-000000000000'; // تذكر تغييره للـ UUID الحقيقي لاحقاً
 
   @override
   void initState() {
     super.initState();
-    // حماية الاتصال بقاعدة البيانات لتجنب أي خطأ انهيار (Crash)
+    _fetchDashboardData();
+  }
+
+  // === دالة جلب البيانات الحقيقية من Supabase ===
+  Future<void> _fetchDashboardData() async {
     try {
-      _chatStream = Supabase.instance.client
-          .from('private_messages')
-          .stream(primaryKey: ['id'])
-          .order('created_at', ascending: true);
+      final currentId = myUserId;
+      if (currentId != null) {
+        // 1. جلب بياناتك أنت
+        final myData = await _supabase.from('profiles').select('full_name').eq('id', currentId).maybeSingle();
+        if (myData != null && mounted) setState(() => myName = myData['full_name'] ?? 'مستخدم المنصة');
+
+        // 2. جلب حالة المهام الخاصة بك
+        final tasksData = await _supabase.from('daily_tasks').select().eq('user_id', currentId);
+        if (mounted) {
+          setState(() {
+            for (var row in tasksData) {
+              final code = row['task_code'] as String;
+              final isCompleted = row['is_completed'] as bool;
+              if (myTasks.containsKey(code)) myTasks[code] = isCompleted;
+            }
+          });
+        }
+      }
+
+      // 3. جلب بيانات الدكتورة
+      final profileData = await _supabase.from('profiles').select().eq('id', drLamiaId).maybeSingle();
+      if (profileData != null && mounted) {
+        setState(() {
+          drName = profileData['full_name'] ?? 'Dr. Lamia';
+          drBio = profileData['academic_bio'] ?? 'USMLE PREP';
+        });
+      }
+
+      // 4. جلب السؤال الأكاديمي
+      final qData = await _supabase.from('academic_questions').select().limit(1).maybeSingle();
+      if (qData != null && mounted) {
+        setState(() {
+          questionText = qData['question_text'];
+          opt1 = qData['option_1']; opt2 = qData['option_2']; opt3 = qData['option_3'];
+          correctOption = qData['correct_option'];
+        });
+      }
     } catch (e) {
-      debugPrint('Supabase Stream Error: $e');
-      _chatStream = null;
+      debugPrint('Error fetching data: $e');
     }
   }
 
-  // استدعاء آمن لمعرف المستخدم
-  String? get myUserId {
+  // === دالة تبديل حالة المهمة وحفظها في قاعدة البيانات فوراً ===
+  Future<void> _toggleTask(String taskCode, bool isCompleted) async {
+    final currentId = myUserId;
+    if (currentId == null) return; // يجب أن يكون مسجلاً للدخول
+
+    // 1. تحديث الشاشة فوراً لكي لا يشعر المستخدم ببطء
+    setState(() {
+      myTasks[taskCode] = isCompleted;
+    });
+
+    // 2. الحفظ في السيرفر بالخلفية
     try {
-      return Supabase.instance.client.auth.currentUser?.id;
+      await _supabase.from('daily_tasks').upsert({
+        'user_id': currentId,
+        'task_code': taskCode,
+        'is_completed': isCompleted,
+      });
     } catch (e) {
-      return null;
+      debugPrint('Error updating task: $e');
+      // إذا فشل الحفظ، نعيد الزر لحالته السابقة
+      if (mounted) {
+        setState(() => myTasks[taskCode] = !isCompleted);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فشل حفظ المهمة، تأكد من الاتصال'), backgroundColor: Colors.red));
+      }
     }
   }
 
-  final String drLamiaId = '00000000-0000-0000-0000-000000000000';
+  // === دالة إرسال الرسائل ===
+  Future<void> _sendMessage() async {
+    if (_chatController.text.trim().isEmpty || myUserId == null) return;
+    final messageText = _chatController.text.trim();
+    final expiryType = _selectedExpiry;
+
+    DateTime expiryDate = DateTime.now();
+    if (expiryType == '1_day') expiryDate = expiryDate.add(const Duration(days: 1));
+    else if (expiryType == '7_days') expiryDate = expiryDate.add(const Duration(days: 7));
+    else if (expiryType == '30_days') expiryDate = expiryDate.add(const Duration(days: 30));
+
+    setState(() => _chatController.clear());
+
+    if (_chatScrollController.hasClients) {
+      _chatScrollController.animateTo(_chatScrollController.position.maxScrollExtent + 100, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+
+    try {
+      await _supabase.from('private_messages').insert({
+        'sender_id': myUserId,
+        'receiver_id': drLamiaId,
+        'message_content': messageText,
+        'expiry_type': expiryType,
+        'expires_at': expiryDate.toIso8601String(),
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // تحديد عرض الشاشة لتعمل بكفاءة على الويب والجوال
     final isWeb = MediaQuery.of(context).size.width > 900;
-
     return Directionality(
-      textDirection: TextDirection.ltr, // ليتطابق تماماً مع الصورة المرفقة
+      textDirection: TextDirection.ltr,
       child: Scaffold(
         backgroundColor: const Color(0xFFF1F3F5),
         appBar: AppBar(
-          title: const Text(
-            'QALAMtime Research',
-            style: TextStyle(color: Color(0xFF1F497D), fontWeight: FontWeight.bold, fontSize: 18),
-          ),
-          backgroundColor: Colors.white,
-          elevation: 0.5,
+          title: const Text('QALAMtime Research', style: TextStyle(color: Color(0xFF1F497D), fontWeight: FontWeight.bold, fontSize: 18)),
+          backgroundColor: Colors.white, elevation: 0.5,
           leading: IconButton(icon: const Icon(Icons.menu, color: Color(0xFF1F497D)), onPressed: () {}),
           actions: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(myName, style: const TextStyle(color: Color(0xFF1F497D), fontWeight: FontWeight.bold, fontSize: 13)),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: CircleAvatar(
-                backgroundColor: Colors.grey[200],
+                backgroundColor: Colors.grey.shade200,
                 radius: 16,
                 child: const Icon(Icons.person_outline, color: Color(0xFF1F497D), size: 18),
               ),
@@ -81,87 +180,39 @@ class _QalamDashboardState extends State<QalamDashboard> {
     );
   }
 
-  // ================= تخطيط شاشة الكمبيوتر (الويب) =================
   Widget _buildWebLayout() {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch, // يمنع أخطاء الأبعاد اللانهائية
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. مؤقت التركيز وبنك الأسئلة (أقصى اليسار)
-        Expanded(
-          flex: 22,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _buildFocusTimer(),
-                const SizedBox(height: 16),
-                _buildQuestionBankWidget(),
-              ],
-            ),
-          ),
-        ),
-
-        // 2. جدول المهام (الوسط)
-        Expanded(
-          flex: 38,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: _buildScheduleSection(),
-          ),
-        ),
-
-        // 3. المحادثة والملف الشخصي (يمين الوسط)
-        Expanded(
-          flex: 25,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _buildDoctorProfileCard(),
-                const SizedBox(height: 16),
-                Expanded(child: _buildChatWidget()),
-              ],
-            ),
-          ),
-        ),
-
-        // 4. القائمة الجانبية (أقصى اليمين لتطابق الصورة)
+        Expanded(flex: 22, child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [_buildFocusTimer(), const SizedBox(height: 16), _buildQuestionBankWidget()]))),
+        Expanded(flex: 38, child: SingleChildScrollView(padding: const EdgeInsets.symmetric(vertical: 16), child: _buildScheduleSection())),
+        Expanded(flex: 25, child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [_buildDoctorProfileCard(), const SizedBox(height: 16), Expanded(child: _buildChatWidget())]))),
         _buildSidebar(),
       ],
     );
   }
 
-  // ================= تخطيط شاشة الجوال =================
   Widget _buildMobileLayout() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          _buildDoctorProfileCard(),
-          const SizedBox(height: 16),
-          // تحديد طول للمحادثة في الجوال لتجنب الأخطاء
-          SizedBox(height: 450, child: _buildChatWidget()),
-          const SizedBox(height: 24),
-          _buildScheduleSection(),
-          const SizedBox(height: 24),
-          _buildFocusTimer(),
-          const SizedBox(height: 16),
+          _buildDoctorProfileCard(), const SizedBox(height: 16),
+          SizedBox(height: 450, child: _buildChatWidget()), const SizedBox(height: 24),
+          _buildScheduleSection(), const SizedBox(height: 24),
+          _buildFocusTimer(), const SizedBox(height: 16),
           _buildQuestionBankWidget(),
         ],
       ),
     );
   }
 
-  // ================= عناصر الواجهة الدقيقة =================
+  // ================= الأقسام الفرعية =================
 
   Widget _buildSidebar() {
     return Container(
       width: 220,
-      // تم نقل اللون والإطار إلى داخل BoxDecoration لتجنب الخطأ
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(left: BorderSide(color: Color(0xFFE0E0E0))),
-      ),
+      decoration: const BoxDecoration(color: Colors.white, border: Border(left: BorderSide(color: Color(0xFFE0E0E0)))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -184,14 +235,7 @@ class _QalamDashboardState extends State<QalamDashboard> {
         children: [
           Icon(icon, color: isActive ? const Color(0xFF1F497D) : Colors.grey.shade600, size: 20),
           const SizedBox(width: 16),
-          Text(
-            title,
-            style: TextStyle(
-              color: isActive ? const Color(0xFF1F497D) : Colors.grey.shade800,
-              fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-              fontSize: 13,
-            ),
-          ),
+          Text(title, style: TextStyle(color: isActive ? const Color(0xFF1F497D) : Colors.grey.shade800, fontWeight: isActive ? FontWeight.bold : FontWeight.w500, fontSize: 13)),
         ],
       ),
     );
@@ -200,7 +244,7 @@ class _QalamDashboardState extends State<QalamDashboard> {
   Widget _buildFocusTimer() {
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.shade200)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE0E0E0))),
       child: Column(
         children: [
           Text('SOLO FOCUS', style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
@@ -210,28 +254,11 @@ class _QalamDashboardState extends State<QalamDashboard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(8)),
-                child: const Icon(Icons.play_arrow, color: Color(0xFF1F497D), size: 20),
-              ),
+              Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE0E0E0)), borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.play_arrow, color: Color(0xFF1F497D), size: 20)),
               const SizedBox(width: 16),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(8)),
-                child: const Icon(Icons.stop, color: Colors.grey, size: 20),
-              ),
+              Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE0E0E0)), borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.stop, color: Colors.grey, size: 20)),
             ],
           ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.volume_up_outlined, size: 18, color: Colors.grey.shade500),
-              const SizedBox(width: 24),
-              Icon(Icons.headphones_outlined, size: 18, color: Colors.grey.shade500),
-            ],
-          )
         ],
       ),
     );
@@ -240,58 +267,54 @@ class _QalamDashboardState extends State<QalamDashboard> {
   Widget _buildQuestionBankWidget() {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.shade200)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE0E0E0))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
-                  Icon(Icons.description_outlined, size: 16, color: Color(0xFF1F497D)),
-                  SizedBox(width: 8),
-                  Text('Active QBank', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1F497D), fontSize: 13)),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                color: Colors.grey.shade100,
-                child: Text('ID: 84920', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
-              )
+              Row(children: const [Icon(Icons.description_outlined, size: 16, color: Color(0xFF1F497D)), SizedBox(width: 8), Text('Active QBank', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1F497D), fontSize: 13))]),
+              Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), color: Colors.grey.shade100, child: Text('ID: 84920', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)))
             ],
           ),
           const SizedBox(height: 16),
-          const Text(
-            'A 54-year-old male presents with worsening exertional dyspnea and orthopnea over the past month. Physical examination reveals an S3 gallop and a laterally displaced point of maximal impulse. Echocardiography shows an ejection fraction of 35%...',
-            style: TextStyle(fontSize: 12, height: 1.5, color: Colors.black87),
-            textAlign: TextAlign.justify,
-          ),
+          Text(questionText, style: const TextStyle(fontSize: 12, height: 1.5, color: Colors.black87), textAlign: TextAlign.justify),
           const SizedBox(height: 20),
-          _buildQuestionOption('A) Administer Furosemide', 1),
-          _buildQuestionOption('B) Initiate Beta-blocker therapy', 2),
-          _buildQuestionOption('C) Order a cardiac consult', 3),
+          _buildQuestionOption(opt1, 1),
+          _buildQuestionOption(opt2, 2),
+          _buildQuestionOption(opt3, 3),
         ],
       ),
     );
   }
 
   Widget _buildQuestionOption(String text, int value) {
+    Color bgColor = Colors.white;
+    Color borderColor = const Color(0xFFE0E0E0);
+
+    if (hasAnswered) {
+      if (value == correctOption) {
+        bgColor = Colors.green.shade50; borderColor = Colors.green;
+      } else if (value == selectedQBankOption && value != correctOption) {
+        bgColor = Colors.red.shade50; borderColor = Colors.red;
+      }
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.grey.shade200)),
+      decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(6), border: Border.all(color: borderColor)),
       child: Row(
         children: [
           SizedBox(
-            width: 20,
-            height: 20,
+            width: 20, height: 20,
             child: Radio<int>(
               value: value,
               groupValue: selectedQBankOption,
-              activeColor: const Color(0xFF1F497D),
-              onChanged: (int? newValue) {
-                if (newValue != null) setState(() => selectedQBankOption = newValue);
+              activeColor: hasAnswered ? (value == correctOption ? Colors.green : Colors.red) : const Color(0xFF1F497D),
+              onChanged: hasAnswered ? null : (int? newValue) {
+                if (newValue != null) setState(() { selectedQBankOption = newValue; hasAnswered = true; });
               },
             ),
           ),
@@ -302,11 +325,16 @@ class _QalamDashboardState extends State<QalamDashboard> {
     );
   }
 
+  // === قسم الجدول المحدث (يقرأ ويكتب من Map الحقيقية) ===
   Widget _buildScheduleSection() {
+    // حساب الإنجاز بناءً على القيم الحقيقية من قاعدة البيانات
+    int completedTasks = myTasks.values.where((isComplete) => isComplete).length;
+    double progress = completedTasks / myTasks.length;
+
     return Container(
       padding: const EdgeInsets.all(24),
       margin: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.shade200)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE0E0E0))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -324,52 +352,27 @@ class _QalamDashboardState extends State<QalamDashboard> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('Completion 65%', style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontWeight: FontWeight.bold)),
+                  Text('Completion ${(progress * 100).toInt()}%', style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
-                  SizedBox(
-                    width: 120,
-                    height: 6,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: const LinearProgressIndicator(value: 0.65, backgroundColor: Color(0xFFE9ECEF), valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF1F497D))),
-                    ),
-                  )
+                  SizedBox(width: 120, height: 6, child: ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: progress, backgroundColor: const Color(0xFFE9ECEF), valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF1F497D)))))
                 ],
               )
             ],
           ),
           const SizedBox(height: 24),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(flex: 2, child: Text('Tags', style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.bold))),
-                Expanded(flex: 3, child: Text('Time', style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.bold))),
-                Expanded(flex: 4, child: Text('Task', style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.bold))),
-                const SizedBox(width: 24), // مساحة للـ Checkbox
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
           _buildPeriodHeader('MORNING'),
-          _buildTaskRow('STUDY', null, '06:00\n08:00', 'UWorld Block 1\n(Random)', isUworldChecked, (val) => setState(() => isUworldChecked = val ?? false)),
-          _buildTaskRow('STUDY', null, '08:00\n10:00', 'Review Incorrects', isReviewChecked, (val) => setState(() => isReviewChecked = val ?? false)),
+          _buildTaskRow('STUDY', null, '06:00\n08:00', 'UWorld Block 1\n(Random)', myTasks['uworld_1'] ?? false, (val) => _toggleTask('uworld_1', val ?? false)),
+          _buildTaskRow('STUDY', null, '08:00\n10:00', 'Review Incorrects', myTasks['review_inc'] ?? false, (val) => _toggleTask('review_inc', val ?? false)),
           const SizedBox(height: 16),
           _buildPeriodHeader('NOON'),
-          _buildTaskRow('STUDY', 'SOLO', '12:00\n14:00', 'Cardiology\nPathoma', isCardioChecked, (val) => setState(() => isCardioChecked = val ?? false)),
+          _buildTaskRow('STUDY', 'SOLO', '12:00\n14:00', 'Cardiology\nPathoma', myTasks['cardio_path'] ?? false, (val) => _toggleTask('cardio_path', val ?? false)),
         ],
       ),
     );
   }
 
   Widget _buildPeriodHeader(String title) {
-    return Container(
-      width: double.infinity,
-      color: Colors.grey.shade50,
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Text(title, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade600, letterSpacing: 1), textAlign: TextAlign.right),
-    );
+    return Container(width: double.infinity, color: Colors.grey.shade50, padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16), margin: const EdgeInsets.only(bottom: 8), child: Text(title, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade600, letterSpacing: 1), textAlign: TextAlign.right));
   }
 
   Widget _buildTaskRow(String tag1, String? tag2, String time, String taskName, bool isChecked, ValueChanged<bool?> onChanged) {
@@ -378,40 +381,9 @@ class _QalamDashboardState extends State<QalamDashboard> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  decoration: BoxDecoration(color: Colors.grey.shade100, border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(4)),
-                  child: Text(tag1, style: TextStyle(fontSize: 9, color: Colors.grey.shade600, fontWeight: FontWeight.bold)),
-                ),
-                if (tag2 != null) ...[
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(color: Colors.grey.shade100, border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(4)),
-                    child: Text(tag2, style: TextStyle(fontSize: 9, color: Colors.grey.shade600, fontWeight: FontWeight.bold)),
-                  ),
-                ]
-              ],
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(time, style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.5)),
-          ),
-          Expanded(
-            flex: 4,
-            child: Text(taskName, style: TextStyle(fontSize: 12, color: isChecked ? Colors.grey : const Color(0xFF1F497D), fontWeight: FontWeight.w600, height: 1.5, decoration: isChecked ? TextDecoration.lineThrough : null)),
-          ),
-          SizedBox(
-            width: 24,
-            height: 24,
-            child: Checkbox(value: isChecked, activeColor: const Color(0xFF1F497D), onChanged: onChanged),
-          )
+          Expanded(flex: 3, child: Text(time, style: TextStyle(fontSize: 11, color: Colors.grey.shade600, height: 1.5))),
+          Expanded(flex: 4, child: Text(taskName, style: TextStyle(fontSize: 12, color: isChecked ? Colors.grey : const Color(0xFF1F497D), fontWeight: FontWeight.w600, height: 1.5, decoration: isChecked ? TextDecoration.lineThrough : null))),
+          SizedBox(width: 24, height: 24, child: Checkbox(value: isChecked, activeColor: const Color(0xFF1F497D), onChanged: onChanged))
         ],
       ),
     );
@@ -420,7 +392,7 @@ class _QalamDashboardState extends State<QalamDashboard> {
   Widget _buildDoctorProfileCard() {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.shade200)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE0E0E0))),
       child: Row(
         children: [
           Stack(
@@ -430,13 +402,7 @@ class _QalamDashboardState extends State<QalamDashboard> {
             ],
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Dr. Lamia', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1F497D))),
-              Text('USMLE PREP', style: TextStyle(fontSize: 10, color: Colors.grey.shade600, fontWeight: FontWeight.bold)),
-            ],
-          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(drName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1F497D))), Text(drBio, style: TextStyle(fontSize: 10, color: Colors.grey.shade600, fontWeight: FontWeight.bold))]),
         ],
       ),
     );
@@ -444,47 +410,32 @@ class _QalamDashboardState extends State<QalamDashboard> {
 
   Widget _buildChatWidget() {
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.shade200)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE0E0E0))),
       child: Column(
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.grey.shade100))),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE0E0E0)))),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: const [
-                    Icon(Icons.lock_outline, size: 14, color: Color(0xFF1F497D)),
-                    SizedBox(width: 8),
-                    Text('Secure Chat', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1F497D), fontSize: 12)),
-                  ],
-                ),
+                Row(children: const [Icon(Icons.lock_outline, size: 14, color: Color(0xFF1F497D)), SizedBox(width: 8), Text('Secure Chat', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1F497D), fontSize: 12))]),
                 Icon(Icons.more_vert, size: 16, color: Colors.grey.shade500),
               ],
             ),
           ),
           Expanded(
-            child: _chatStream == null
-                ? Center(child: Text('Chat is offline', style: TextStyle(color: Colors.grey.shade400)))
+            child: myUserId == null
+                ? const Center(child: Text('Please login first', style: TextStyle(color: Colors.grey)))
                 : StreamBuilder<List<Map<String, dynamic>>>(
-              stream: _chatStream,
+              stream: _supabase.from('private_messages').stream(primaryKey: ['id']).order('created_at', ascending: true),
               builder: (context, snapshot) {
-                if (snapshot.hasError) return const Center(child: Text('Error loading chat'));
-                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+                if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+                if (!snapshot.hasData || snapshot.data!.isEmpty) return const Center(child: Text('No messages yet', style: TextStyle(color: Colors.grey)));
 
-                // فلترة الرسائل بأمان
-                final data = snapshot.data!;
-                final messages = data.where((msg) {
-                  final sender = msg['sender_id']?.toString();
-                  final receiver = msg['receiver_id']?.toString();
-                  return (sender == myUserId && receiver == drLamiaId) || (sender == drLamiaId && receiver == myUserId);
-                }).toList();
-
-                if (messages.isEmpty) {
-                  // محادثة تجريبية لتطابق الصورة
-                  return _buildDummyChat();
-                }
+                final messages = snapshot.data!.where((msg) =>
+                (msg['sender_id'] == myUserId && msg['receiver_id'] == drLamiaId) ||
+                    (msg['sender_id'] == drLamiaId && msg['receiver_id'] == myUserId)).toList();
 
                 return ListView.builder(
                   controller: _chatScrollController,
@@ -493,7 +444,7 @@ class _QalamDashboardState extends State<QalamDashboard> {
                   itemBuilder: (context, index) {
                     final msg = messages[index];
                     final isMe = msg['sender_id'] == myUserId;
-                    return _buildMessageBubble(msg['message_content'].toString(), isMe);
+                    return _buildMessageBubble(msg['message_content'], isMe);
                   },
                 );
               },
@@ -501,40 +452,43 @@ class _QalamDashboardState extends State<QalamDashboard> {
           ),
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
+            child: Column(
               children: [
-                Expanded(
-                  child: Container(
-                    height: 36,
-                    decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(4)),
-                    child: TextField(
-                      controller: _chatController,
-                      style: const TextStyle(fontSize: 13),
-                      decoration: const InputDecoration(border: InputBorder.none, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+                Row(
+                  children: [
+                    const Icon(Icons.timer, size: 14, color: Colors.grey),
+                    const SizedBox(width: 4),
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _selectedExpiry,
+                        icon: const Icon(Icons.arrow_drop_down, color: Colors.grey, size: 16),
+                        style: const TextStyle(color: Colors.grey, fontSize: 11),
+                        onChanged: (String? newValue) { if (newValue != null) setState(() => _selectedExpiry = newValue); },
+                        items: _expiryOptions.entries.map((entry) => DropdownMenuItem<String>(value: entry.key, child: Text(entry.value))).toList(),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () async {
-                    if (_chatController.text.trim().isEmpty || myUserId == null) return;
-                    final txt = _chatController.text.trim();
-                    _chatController.clear();
-                    try {
-                      await Supabase.instance.client.from('private_messages').insert({
-                        'sender_id': myUserId,
-                        'receiver_id': drLamiaId,
-                        'message_content': txt,
-                      });
-                    } catch (_) {}
-                  },
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(color: const Color(0xFF1F497D), borderRadius: BorderRadius.circular(4)),
-                    child: const Icon(Icons.send, color: Colors.white, size: 16),
-                  ),
-                )
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 38,
+                        decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE0E0E0)), borderRadius: BorderRadius.circular(20)),
+                        child: TextField(
+                          controller: _chatController, style: const TextStyle(fontSize: 13), textDirection: TextDirection.rtl,
+                          decoration: const InputDecoration(hintText: 'اكتب هنا...', border: InputBorder.none, contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+                          onSubmitted: (_) => _sendMessage(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: _sendMessage,
+                      child: Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFF1F497D), borderRadius: BorderRadius.circular(20)), child: const Icon(Icons.send, color: Colors.white, size: 16)),
+                    )
+                  ],
+                ),
               ],
             ),
           )
@@ -543,36 +497,14 @@ class _QalamDashboardState extends State<QalamDashboard> {
     );
   }
 
-  // المحادثة الافتراضية إذا كانت قاعدة البيانات فارغة لتطابق الصورة بالضبط
-  Widget _buildDummyChat() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _buildMessageBubble("Are you ready for the\nblock 4 review?", false),
-        _buildMessageBubble("Yes, I have completed the assigned\nreadings. Let's start.", true),
-      ],
-    );
-  }
-
   Widget _buildMessageBubble(String text, bool isMe) {
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: isMe ? const Color(0xFF1F497D) : Colors.grey.shade100,
-          border: isMe ? null : Border.all(color: Colors.grey.shade300),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Column(
-          crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-          children: [
-            Text(text, style: TextStyle(color: isMe ? Colors.white : Colors.black87, fontSize: 12, height: 1.4), textAlign: isMe ? TextAlign.right : TextAlign.left),
-            const SizedBox(height: 4),
-            Text('AM 09:15', style: TextStyle(color: isMe ? Colors.white70 : Colors.grey, fontSize: 9)),
-          ],
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(color: isMe ? const Color(0xFF1F497D) : Colors.white, border: isMe ? null : Border.all(color: const Color(0xFFE0E0E0)), borderRadius: BorderRadius.circular(12)),
+        child: Text(text, style: TextStyle(color: isMe ? Colors.white : Colors.black87, fontSize: 13, height: 1.4), textDirection: TextDirection.rtl),
       ),
     );
   }
