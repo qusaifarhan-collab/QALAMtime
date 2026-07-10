@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_screen.dart';
 import 'dashboard_screen.dart';
+import 'qalam_dashboard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +32,7 @@ class MyApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFF4F7F6),
       ),
       // الدخول الذكي: للوحة مباشرة إذا كان الحساب محفوظاً، أو شاشة الدخول إذا لم يكن
-      home: session != null ? const DashboardScreen() : const LoginScreen(),
+      home: session != null ? const QalamDashboard() : const LoginScreen(),
     );
   }
 }

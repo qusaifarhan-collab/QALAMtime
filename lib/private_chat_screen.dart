@@ -74,7 +74,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl, // تحديد الاتجاه من اليمين لليسار لدعم العربية بشكل صحيح
+      textDirection: TextDirection.rtl, // تحديد الاتجاه من اليمين لليسار
       child: Scaffold(
         backgroundColor: Colors.grey[100], // خلفية تشبه الواتساب
         appBar: AppBar(
@@ -103,21 +103,9 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                     return const Center(child: CircularProgressIndicator(color: Color(0xFF1F497D)));
                   }
 
+                  // تم إخفاء الشعار والنص من هنا وإرجاع مساحة فارغة فقط
                   if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.security, size: 60, color: Colors.grey),
-                          const SizedBox(height: 16),
-                          Text(
-                            'المحادثة مع ${widget.friendName} مشفرة.\nسيتم تدمير الرسائل تلقائياً لتوفير المساحة.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                    );
+                    return const SizedBox.shrink();
                   }
 
                   final messages = snapshot.data!.where((msg) =>
@@ -132,14 +120,14 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                       final msg = messages[index];
                       final isMe = msg['sender_id'] == myUserId;
 
-                      // التصميم المشابه للواتساب/تيليجرام
+                      // التصميم المشابه للواتساب (يمين ويسار)
                       return Align(
                         alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.75, // ألا تتجاوز الرسالة 75% من الشاشة
+                            maxWidth: MediaQuery.of(context).size.width * 0.75,
                           ),
                           decoration: BoxDecoration(
                             color: isMe ? const Color(0xFF1F497D) : Colors.white,
