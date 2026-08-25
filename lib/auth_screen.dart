@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'qalam_dashboard.dart'; // تأكد أن هذا هو اسم ملف واجهتك الأكاديمية
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -16,7 +17,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false; // لإظهار مؤشر التحميل أثناء تسجيل الدخول
 
   // ------------------------------------------------------------------------
-  // دالة إظهار نافذة استعادة كلمة المرور
+  // دالة إظهار نافذة استعادة كلمة المرور (تم إصلاحها برمجياً)
   // ------------------------------------------------------------------------
   Future<void> _showForgotPasswordDialog(BuildContext context) async {
     final TextEditingController _resetEmailController = TextEditingController();
@@ -63,31 +64,25 @@ class _LoginScreenState extends State<LoginScreen> {
                 final email = _resetEmailController.text.trim();
                 if (email.isNotEmpty) {
                   try {
-                    // إرسال طلب استعادة كلمة المرور عبر Supabase
+                    // كود إرسال رابط استعادة كلمة المرور الحقيقي
                     await Supabase.instance.client.auth.resetPasswordForEmail(email);
-
-                    if (mounted) {
-                      Navigator.pop(context);
+                    if (context.mounted) {
+                      Navigator.pop(context); // إغلاق النافذة
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم إرسال رابط استعادة كلمة المرور إلى بريدك بنجاح!'),
-                          backgroundColor: Colors.green,
-                        ),
+                        const SnackBar(content: Text('تم إرسال رابط استعادة كلمة المرور إلى بريدك!')),
                       );
                     }
                   } catch (e) {
-                    if (mounted) {
+                    if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('حدث خطأ، يرجى التأكد من البريد الإلكتروني'),
-                          backgroundColor: Colors.red,
-                        ),
+                        SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red),
                       );
                     }
                   }
                 }
               },
-              child: const Text('إرسال الرابط', style: TextStyle(color: Colors.white)),
+              // تم إضافة هذا السطر الذي كان مفقوداً ويسبب خطأ (The named parameter 'child' is required)
+              child: const Text('إرسال', style: TextStyle(color: Colors.white)),
             ),
           ],
         );
@@ -96,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // ------------------------------------------------------------------------
-  // دالة تسجيل الدخول الأساسية (مثال للاستخدام)
+  // دالة تسجيل الدخول الأساسية (تم وضع كود الانتقال هنا)
   // ------------------------------------------------------------------------
   Future<void> _login() async {
     setState(() {
@@ -112,13 +107,20 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       );
 
-      // بعد نجاح الدخول، الانتقال للصفحة الرئيسية
-      // Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
+      // بعد نجاح الدخول، الانتقال للصفحة الرئيسية (QalamDashboard) بنجاح
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const QalamDashboard()),
+        );
+      }
 
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ في تسجيل الدخول: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطأ في تسجيل الدخول: $e'), backgroundColor: Colors.red),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {

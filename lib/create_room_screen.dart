@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'focus_timer_screen.dart';
+import 'screens/focus_timer_screen.dart';
 import 'waiting_room_screen.dart';
 
 class CreateRoomScreen extends StatefulWidget {

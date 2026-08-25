@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'focus_timer_screen.dart';
+import 'screens/focus_timer_screen.dart';
 
 
 class WaitingRoomScreen extends StatefulWidget {
@@ -55,7 +55,7 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (context) => FocusTimerScreen(durationMinutes: widget.durationMinutes),
+        builder: (context) => FocusTimerScreen(),
       ),
     );
   }

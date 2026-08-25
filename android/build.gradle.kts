@@ -13,9 +13,14 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
-    project.evaluationDependsOn(":app")
-}
-
-tasks.register<Delete>("clean") {
-    delete(rootProject.layout.buildDirectory)
+    afterEvaluate {
+        // نتحقق أولاً أن هذا الجزء هو "مكتبة" وليس التطبيق الأساسي
+        if (pluginManager.hasPlugin("com.android.library")) {
+            configure<com.android.build.gradle.LibraryExtension> {
+                if (namespace == null) {
+                    namespace = "com.plugin.${project.name.replace("-", "_")}"
+                }
+            }
+        }
+    }
 }
