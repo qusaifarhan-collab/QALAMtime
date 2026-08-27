@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
-//import 'package:flutter_windowmanager/flutter_windowmanager.dart';
 import '../services/competition_service.dart';
 import 'leaderboard_screen.dart';
+import '../qalam_ai_service.dart'; // 💡 استدعاء خدمة الذكاء الاصطناعي
+import 'package:screen_protector/screen_protector.dart';
 
 class QuizScreen extends StatefulWidget {
   final String roomId;
@@ -26,6 +27,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   int _currentQuestionIndex = 0;
   int _totalScore = 0;
+  int _correctAnswersCount = 0; // 💡 عداد الإجابات الصحيحة
   bool _isAnswered = false;
   String _selectedAnswer = '';
 
@@ -33,7 +35,6 @@ class _QuizScreenState extends State<QuizScreen> {
   List<String> _currentOptions = [];
   bool _isLoading = true;
 
-  // إعدادات وضع التدريب الذاتي
   bool _isTimed = true;
   int _questionLimit = 10;
 
@@ -49,13 +50,11 @@ class _QuizScreenState extends State<QuizScreen> {
       List<Map<String, dynamic>> questions = [];
 
       if (widget.roomId.startsWith('bank_')) {
-        // قراءة الإعدادات الممرضة داخل الـ roomId: bank_subjectId_count_isTimed_year
         final parts = widget.roomId.split('_');
         if (parts.length >= 4) {
           final subjectId = parts[1];
           _questionLimit = int.tryParse(parts[2]) ?? 10;
           _isTimed = parts[3] == '1';
-
           questions = await _competitionService.getBankQuestions(subjectId, limit: _questionLimit);
         } else {
           final subjectId = parts.length > 1 ? parts[1] : '';
@@ -79,7 +78,6 @@ class _QuizScreenState extends State<QuizScreen> {
         }
       }
     } catch (e) {
-      print('Error fetching questions: $e');
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -89,7 +87,8 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Future<void> _secureScreen() async {
-   // await FlutterWindowManager.addFlags(FlutterWindowManager.FLAG_SECURE);
+    // منع التقاط الشاشة أو تسجيل الفيديو (ستظهر شاشة سوداء)
+    await ScreenProtector.preventScreenshotOn();
   }
 
   void _loadQuestion() {
@@ -108,7 +107,6 @@ class _QuizScreenState extends State<QuizScreen> {
 
     _currentOptions.shuffle();
 
-    // تشغيل العداد فقط إذا اختار الطالب الاختبار بوقت
     if (_isTimed) {
       _startTimer();
     }
@@ -141,11 +139,14 @@ class _QuizScreenState extends State<QuizScreen> {
 
     if (answer == correctAnswer) {
       _totalScore += 100 + (_timeLeft * 10);
+      _correctAnswersCount++; // 💡 زيادة العداد للإجابة الصحيحة
     }
 
-    Future.delayed(const Duration(seconds: 2), () {
-      _goToNextQuestion();
-    });
+    if (_isTimed) {
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) _goToNextQuestion();
+      });
+    }
   }
 
   void _handleTimeOut() {
@@ -154,7 +155,7 @@ class _QuizScreenState extends State<QuizScreen> {
       _selectedAnswer = '';
     });
     Future.delayed(const Duration(seconds: 2), () {
-      _goToNextQuestion();
+      if (mounted) _goToNextQuestion();
     });
   }
 
@@ -169,43 +170,74 @@ class _QuizScreenState extends State<QuizScreen> {
     }
   }
 
+  // 🏁 إنهاء الاختبار وعرض النتيجة
   void _finishQuiz() {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
     if (widget.roomId.startsWith('bank_')) {
-      // إظهار نافذة النتيجة الفورية للتدريب الذاتي
+      // 💡 رسائل التحفيز والتوبيخ (للتدريب)
+      double percentage = _questions.isEmpty ? 0 : (_correctAnswersCount / _questions.length) * 100;
+
+      String feedbackTitle = '';
+      String feedbackMessage = '';
+      Color feedbackColor = Colors.green;
+      IconData feedbackIcon = Icons.star;
+
+      if (percentage >= 90) {
+        feedbackTitle = 'امتياز! أداء مبهر 🌟';
+        feedbackMessage = 'أداء يليق بطبيب متميز! أنت فخر للطب، استمر على هذا التألق والإبداع.';
+        feedbackColor = Colors.green;
+        feedbackIcon = Icons.military_tech;
+      } else if (percentage >= 80) {
+        feedbackTitle = 'جيد جداً! 👏';
+        feedbackMessage = 'مستوى رائع جداً، معلوماتك الطبية ممتازة. بقي لك القليل لتصل للقمة!';
+        feedbackColor = Colors.blue;
+        feedbackIcon = Icons.thumb_up;
+      } else if (percentage >= 50) {
+        feedbackTitle = 'مقبول، ولكن.. ⚠️';
+        feedbackMessage = 'نجحت، ولكنك تستطيع تقديم أداء أفضل. مريضك يستحق منك مراجعة أدق للمعلومات.';
+        feedbackColor = Colors.orange;
+        feedbackIcon = Icons.warning_amber_rounded;
+      } else {
+        feedbackTitle = 'رسوب! ❌';
+        feedbackMessage = 'هذا المستوى لا يليق بك كطبيب! الأرواح ستكون بين يديك، اترك المشتتات وعد للمذاكرة بجدية فوراً!';
+        feedbackColor = Colors.red;
+        feedbackIcon = Icons.error_outline;
+      }
+
       showDialog(
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          backgroundColor: const Color(0xFFDCCDB7),
+          backgroundColor: const Color(0xFFE9E5D9),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text(
-            'انتهى التدريب!',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFF145A5C), fontWeight: FontWeight.bold),
-          ),
-          content: Text(
-            'أحسنت يا ${widget.studentName}!\n\nمجموع نقاطك: $_totalScore',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, color: Color(0xFF145A5C)),
-          ),
-          actions: [
-            Center(
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF145A5C)),
+          contentPadding: const EdgeInsets.all(25),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(feedbackIcon, color: feedbackColor, size: 60),
+              const SizedBox(height: 15),
+              Text(feedbackTitle, style: TextStyle(color: feedbackColor, fontWeight: FontWeight.bold, fontSize: 24)),
+              const SizedBox(height: 10),
+              Text('النتيجة: ${percentage.toInt()}%', style: const TextStyle(color: Color(0xFF145A5C), fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 15),
+              Text(feedbackMessage, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: Color(0xFF145A5C), height: 1.5)),
+              const SizedBox(height: 25),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF145A5C),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    minimumSize: const Size(double.infinity, 45)),
                 onPressed: () {
                   Navigator.of(context).pop();
                   Navigator.of(context).pop();
                 },
-                child: const Text('موافق', style: TextStyle(color: Color(0xFFE9E5D9))),
-              ),
-            )
-          ],
+                child: const Text('العودة للرئيسية', style: TextStyle(color: Color(0xFFE9E5D9), fontWeight: FontWeight.bold)),
+              )
+            ],
+          ),
         ),
       );
     } else {
-      // الانتقال لوحة الصدارة في المسابقات المباشرة
+      // 💡 الانتقال للوحة الشرف (للمسابقة المباشرة)
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -220,15 +252,10 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   @override
-  void dispose() {
-    _timer?.cancel();
-    _removeSecureScreen();
-    super.dispose();
-  }
-
-  Future<void> _removeSecureScreen() async {
-   // await FlutterWindowManager.clearFlags(FlutterWindowManager.FLAG_SECURE);
-  }
+    Future<void> _removeSecureScreen() async {
+      // السماح بالتصوير مجدداً بعد انتهاء المسابقة
+      await ScreenProtector.preventScreenshotOff();
+    }
 
   Color _getButtonColor(String optionText) {
     if (!_isAnswered) return const Color(0xFFE9E5D9);
@@ -236,14 +263,14 @@ class _QuizScreenState extends State<QuizScreen> {
     final correctAnswer = _questions[_currentQuestionIndex]['correct_option'];
 
     if (optionText == correctAnswer) {
-      return Colors.green;
+      return Colors.green.shade600;
     }
 
     if (optionText == _selectedAnswer && _selectedAnswer != correctAnswer) {
-      return Colors.red;
+      return Colors.red.shade600;
     }
 
-    return const Color(0xFFE9E5D9);
+    return const Color(0xFFE9E5D9).withOpacity(0.5);
   }
 
   @override
@@ -251,9 +278,7 @@ class _QuizScreenState extends State<QuizScreen> {
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: Color(0xFF145A5C),
-        body: Center(
-          child: CircularProgressIndicator(color: Color(0xFFDCCDB7)),
-        ),
+        body: Center(child: CircularProgressIndicator(color: Color(0xFFDCCDB7))),
       );
     }
 
@@ -261,10 +286,7 @@ class _QuizScreenState extends State<QuizScreen> {
       return const Scaffold(
         backgroundColor: Color(0xFF145A5C),
         body: Center(
-          child: Text(
-            'لا توجد أسئلة متوفرة حالياً في هذا القسم',
-            style: TextStyle(color: Color(0xFFE9E5D9), fontSize: 18),
-          ),
+          child: Text('لا توجد أسئلة متوفرة حالياً في هذا القسم', style: TextStyle(color: Color(0xFFE9E5D9), fontSize: 18)),
         ),
       );
     }
@@ -273,86 +295,71 @@ class _QuizScreenState extends State<QuizScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF145A5C),
-      body: GestureDetector(
-        onLongPress: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('يُمنع محاولة نسخ محتوى الاختبار!'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        },
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'السؤال ${_currentQuestionIndex + 1} / ${_questions.length}',
-                      style: const TextStyle(
-                        color: Color(0xFFE9E5D9),
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('السؤال ${_currentQuestionIndex + 1} / ${_questions.length}', style: const TextStyle(color: Color(0xFFE9E5D9), fontSize: 18, fontWeight: FontWeight.bold)),
+                  if (_isTimed)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(color: const Color(0xFFDCCDB7), borderRadius: BorderRadius.circular(20)),
+                      child: Text('00:${_timeLeft.toString().padLeft(2, '0')}', style: const TextStyle(color: Color(0xFF145A5C), fontSize: 18, fontWeight: FontWeight.bold)),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(color: const Color(0xFFDCCDB7).withOpacity(0.2), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFFDCCDB7))),
+                      child: const Text('وضع التدريب (حر)', style: TextStyle(color: Color(0xFFDCCDB7), fontWeight: FontWeight.bold, fontSize: 13)),
                     ),
-                    // عرض مؤقت الوقت أو عبارة تدريب حر
-                    if (_isTimed)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDCCDB7),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '00:${_timeLeft.toString().padLeft(2, '0')}',
-                          style: const TextStyle(
-                            color: Color(0xFF145A5C),
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      )
-                    else
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDCCDB7).withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0xFFDCCDB7)),
-                        ),
-                        child: const Text(
-                          'تدريب حر (بدون وقت)',
-                          style: TextStyle(color: Color(0xFFDCCDB7), fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
-                      ),
-                  ],
+                ],
+              ),
+              const SizedBox(height: 25),
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(color: const Color(0xFFDCCDB7), borderRadius: BorderRadius.circular(20)),
+                child: Text(
+                  currentQ['question_text'] ?? '',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF145A5C), height: 1.5),
                 ),
-                const SizedBox(height: 40),
-                Container(
-                  padding: const EdgeInsets.all(30),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCCDB7),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    currentQ['question_text'],
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF145A5C),
-                      height: 1.5,
-                    ),
-                  ),
+              ),
+              const SizedBox(height: 25),
+              ..._currentOptions.map((optionText) => _buildOptionCard(optionText)),
+              if (!_isTimed && _isAnswered) ...[
+                const SizedBox(height: 15),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDCCDB7), foregroundColor: const Color(0xFF145A5C), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+                  icon: const Icon(Icons.smart_toy_outlined, size: 24),
+                  label: const Text('شرح السؤال بواسطة قلم AI', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  onPressed: () {
+                    final fullQuestionData = '''
+السؤال: ${currentQ['question_text']}
+الخيارات:
+1. ${currentQ['option_1']}
+2. ${currentQ['option_2']}
+3. ${currentQ['option_3']}
+4. ${currentQ['option_4']}
+الإجابة الصحيحة: ${currentQ['correct_option']}
+إجابة الطالب: $_selectedAnswer
+''';
+                    QalamAiService.askAI(context, title: 'شرح السؤال - قلم AI', data: fullQuestionData, promptType: 'question_explain');
+                  },
                 ),
-                const SizedBox(height: 40),
-                ..._currentOptions.map((optionText) => _buildOptionCard(optionText)),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE9E5D9), side: const BorderSide(color: Color(0xFFDCCDB7), width: 1.5), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+                  icon: const Icon(Icons.arrow_forward),
+                  label: Text(_currentQuestionIndex < _questions.length - 1 ? 'السؤال التالي' : 'إنهاء الاختبار', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  onPressed: _goToNextQuestion,
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -360,23 +367,21 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Widget _buildOptionCard(String text) {
+    final bool isCorrect = _isAnswered && text == _questions[_currentQuestionIndex]['correct_option'];
+    final bool isWrongChoice = _isAnswered && text == _selectedAnswer && text != _questions[_currentQuestionIndex]['correct_option'];
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 12),
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
           backgroundColor: _getButtonColor(text),
-          foregroundColor: const Color(0xFF145A5C),
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
-          ),
+          foregroundColor: (isCorrect || isWrongChoice) ? Colors.white : const Color(0xFF145A5C),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
           elevation: 0,
         ),
         onPressed: () => _submitAnswer(text),
-        child: Text(
-          text,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
+        child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
       ),
     );
   }

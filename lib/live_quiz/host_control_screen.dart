@@ -1,282 +1,186 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'dart:math' as dart_math;
 import '../theme/qalam_colors.dart';
+import '../models/batch_model.dart';
+import '../models/course_model.dart';
+import '../models/lecture_model.dart';
 
 class HostControlScreen extends StatefulWidget {
-  const HostControlScreen({Key? key}) : super(key: key);
-
+  const HostControlScreen({super.key});
   @override
   State<HostControlScreen> createState() => _HostControlScreenState();
 }
 
 class _HostControlScreenState extends State<HostControlScreen> {
-  bool _bankPrivacy = true; // مفعل افتراضياً كما في التصميم
+  final _supabase = Supabase.instance.client;
+  List<Batch> _batches = [];
+  List<Course> _courses = [];
+  List<Lecture> _lectures = [];
+  List<Map<String, dynamic>> _questions = [];
 
-  // قيم افتراضية للقوائم المنسدلة (محاكاة)
-  String? _selectedBatch;
-  String? _selectedSubject;
-  String? _selectedLecture;
+  Batch? _selectedBatch;
+  Course? _selectedCourse;
+  Lecture? _selectedLecture;
+  List<String> _selectedQuestionIds = [];
+
+  bool _isLoading = true;
+  String _sessionPin = '--- ---';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAllBatches();
+  }
+
+  Future<void> _loadAllBatches() async {
+    setState(() => _isLoading = true);
+    try {
+      final response = await _supabase.from('batches').select();
+      if (mounted) setState(() { _batches = response.map((json) => Batch.fromJson(json)).toList(); _isLoading = false; });
+    } catch (e) { if (mounted) setState(() => _isLoading = false); }
+  }
+
+  Future<void> _onBatchSelected(Batch? batch) async {
+    setState(() { _selectedBatch = batch; _selectedCourse = null; _selectedLecture = null; _courses = []; _lectures = []; _questions = []; _selectedQuestionIds = []; });
+    if (batch != null) {
+      final response = await _supabase.from('courses').select().eq('batch_id', batch.id!);
+      if (mounted) setState(() => _courses = response.map((json) => Course.fromJson(json)).toList());
+    }
+  }
+
+  Future<void> _onCourseSelected(Course? course) async {
+    setState(() { _selectedCourse = course; _selectedLecture = null; _lectures = []; _questions = []; _selectedQuestionIds = []; });
+    if (course != null) {
+      final response = await _supabase.from('lectures').select().eq('course_id', course.id!);
+      if (mounted) setState(() => _lectures = response.map((json) => Lecture.fromJson(json)).toList());
+    }
+  }
+
+  Future<void> _onLectureSelected(Lecture? lecture) async {
+    setState(() { _selectedLecture = lecture; _questions = []; _selectedQuestionIds = []; _isLoading = true; });
+    if (lecture != null) {
+      final response = await _supabase.from('questions').select().eq('lecture_id', lecture.id!);
+      if (mounted) setState(() {
+        _questions = List<Map<String, dynamic>>.from(response);
+        _selectedQuestionIds = _questions.map((q) => q['id'].toString()).toList();
+      });
+    }
+    setState(() => _isLoading = false);
+  }
+
+  Future<void> _createRealRoom() async {
+    if (_selectedLecture == null || _selectedQuestionIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر المحاضرة وحدد سؤالاً واحداً على الأقل'), backgroundColor: Colors.orange));
+      return;
+    }
+    setState(() => _isLoading = true);
+    final newPin = (100000 + dart_math.Random().nextInt(900000)).toString();
+    try {
+      await _supabase.from('live_sessions').insert({
+        'pin': newPin,
+        'status': 'waiting',
+        'question_ids': _selectedQuestionIds,
+      });
+      setState(() => _sessionPin = '${newPin.substring(0, 3)} ${newPin.substring(3, 6)}');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم فتح الغرفة! رمز الدخول: $newPin'), backgroundColor: Colors.green));
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('خطأ في إنشاء الغرفة'), backgroundColor: Colors.red));
+    }
+    setState(() => _isLoading = false);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: QalamColors.teal,
-      body: SafeArea(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: const Text('إدارة المسابقة المباشرة', style: TextStyle(color: QalamColors.cream, fontWeight: FontWeight.bold)),
+        centerTitle: true,
+        iconTheme: const IconThemeData(color: QalamColors.cream),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. الشريط العلوي (Header)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Row(
+            // التصميم الكريمي الأنيق للـ PIN
+            Container(
+              padding: const EdgeInsets.all(25),
+              decoration: BoxDecoration(
+                color: QalamColors.cream,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 5))],
+              ),
+              child: Column(
                 children: [
-                  // الشعار الدائري الصغير
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: const BoxDecoration(
-                      color: QalamColors.cream,
-                      shape: BoxShape.circle,
-                    ),
-                    // قمنا بإزالة Icon هنا أيضاً
-                  ),
-                  const SizedBox(width: 12),
-                  // النصوص
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'QALAM-Q',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      Text(
-                        'Host Control',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 14,
-                        ),
-                      ),
+                  const Text('SESSION PIN', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, letterSpacing: 3)),
+                  const SizedBox(height: 15),
+                  Text(_sessionPin, style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: QalamColors.teal, letterSpacing: 4)),
+                  const Divider(color: QalamColors.sand, height: 30, thickness: 1.5),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.fiber_manual_record, color: Colors.red, size: 16),
+                      const SizedBox(width: 8),
+                      Text('جاهز لاستقبال الطلاب', style: TextStyle(color: QalamColors.teal.withOpacity(0.8), fontWeight: FontWeight.bold, fontSize: 14)),
                     ],
                   ),
-                  const Spacer(),
-                  // زر الإغلاق
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    onPressed: () {
-                      // العودة أو إغلاق الشاشة
-                    },
-                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 25),
+
+            // الفلاتر الشفافة
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: QalamColors.sand.withOpacity(0.5), width: 1.5),
+              ),
+              child: Column(
+                children: [
+                  _buildDropdown<Batch>('اختر الدفعة...', _batches, _selectedBatch, _onBatchSelected, (b) => b.name),
+                  const SizedBox(height: 15),
+                  _buildDropdown<Course>('اختر المادة...', _courses, _selectedCourse, _onCourseSelected, (c) => c.name),
+                  const SizedBox(height: 15),
+                  _buildDropdown<Lecture>('اختر المحاضرة...', _lectures, _selectedLecture, _onLectureSelected, (l) => l.title),
                 ],
               ),
             ),
             const SizedBox(height: 20),
 
-            // 2. البطاقة الرئيسية مع التداخل الهندسي
-            Expanded(
-              child: Stack(
-                alignment: Alignment.topCenter,
-                children: [
-                  // نصف الدائرة العلوية مع أيقونة المنصة/المايك
-                  Positioned(
-                    top: 0,
-                    child: Container(
-                      width: 80,
-                      height: 80,
-                      decoration: const BoxDecoration(
-                        color: QalamColors.cream,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.topCenter,
-                      padding: const EdgeInsets.only(top: 10),
-                      child: const SizedBox(),
-                    ),
-                  ),
+            // تحديد الأسئلة
+            if (_selectedLecture != null && _questions.isNotEmpty)
+              Container(
+                decoration: BoxDecoration(color: QalamColors.teal.withOpacity(0.3), borderRadius: BorderRadius.circular(15), border: Border.all(color: QalamColors.sand.withOpacity(0.5))),
+                child: ListView.separated(
+                  shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _questions.length,
+                  separatorBuilder: (c, i) => const Divider(color: QalamColors.sand, height: 1),
+                  itemBuilder: (c, i) {
+                    final qId = _questions[i]['id'].toString();
+                    return CheckboxListTile(
+                      activeColor: QalamColors.sand, checkColor: QalamColors.teal,
+                      title: Text(_questions[i]['question_text'] ?? '', style: const TextStyle(color: QalamColors.cream, fontSize: 14)),
+                      value: _selectedQuestionIds.contains(qId),
+                      onChanged: (bool? val) { setState(() { val == true ? _selectedQuestionIds.add(qId) : _selectedQuestionIds.remove(qId); }); },
+                    );
+                  },
+                ),
+              ),
+            const SizedBox(height: 25),
 
-                  // البطاقة الكريمية الكبيرة
-                  Container(
-                    margin: const EdgeInsets.only(top: 40),
-                    padding: const EdgeInsets.fromLTRB(24, 40, 24, 24), // مسافة علوية لاستيعاب التداخل
-                    decoration: const BoxDecoration(
-                      color: QalamColors.cream,
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(24),
-                        topRight: Radius.circular(24),
-                      ),
-                    ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          // 3. بطاقة הـ PIN والـ Live Status (الرملية)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: QalamColors.sand,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Column(
-                              children: [
-                                const Text(
-                                  'SESSION PIN',
-                                  style: TextStyle(
-                                    color: QalamColors.teal,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 1.5,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: Colors.white54, width: 2),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Text(
-                                    '849  201',
-                                    style: TextStyle(
-                                      fontSize: 38,
-                                      fontWeight: FontWeight.bold,
-                                      color: QalamColors.teal,
-                                      letterSpacing: 4,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                // حالة البث (Live Status)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: Colors.white54, width: 1.5),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: const [
-                                          Icon(Icons.circle, color: Colors.red, size: 12),
-                                          SizedBox(width: 8),
-                                          Text('LIVE STATUS', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 12)),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: const [
-                                          Icon(Icons.people_outline, color: QalamColors.teal, size: 18),
-                                          SizedBox(width: 8),
-                                          Text('0', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 16)),
-                                          SizedBox(width: 4),
-                                          Text('Joined', style: TextStyle(color: QalamColors.teal, fontSize: 14)),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 30),
-
-                          // 4. القوائم المنسدلة (Dropdowns)
-                          _buildDropdown('Select Batch', 'Choose a Batch...', Icons.school_outlined, _selectedBatch),
-                          _buildDropdown('Select Subject', 'Choose a Subject...', Icons.menu_book_outlined, _selectedSubject),
-                          _buildDropdown('Select Lectures', 'Choose Lectures...', Icons.play_lesson_outlined, _selectedLecture),
-                          const SizedBox(height: 20),
-
-                          // 5. بطاقة الخصوصية (Bank Privacy)
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.4),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: const [
-                                      Text('Bank Privacy', style: TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: 16)),
-                                      SizedBox(height: 4),
-                                      Text(
-                                        'Keep questions hidden from main bank until finished',
-                                        style: TextStyle(color: QalamColors.teal, fontSize: 12),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                // Checkbox بشكل دائري (كما في التصميم)
-                                Transform.scale(
-                                  scale: 1.2,
-                                  child: Checkbox(
-                                    value: _bankPrivacy,
-                                    activeColor: Colors.green.shade600, // صار أخضر
-                                    shape: const CircleBorder(),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _bankPrivacy = val ?? true;
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-
-                          // 6. زر بدء المسابقة
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: QalamColors.sand,
-                                foregroundColor: QalamColors.teal,
-                                padding: const EdgeInsets.symmetric(vertical: 16),
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: const Icon(Icons.play_arrow_outlined, size: 28),
-                              label: const Text(
-                                'Start Competition',
-                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                              ),
-                              onPressed: () {
-                                // دالة بدء المسابقة
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // علامة "Configuration" المتداخلة
-                  Positioned(
-                    top: 25,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: QalamColors.sand,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Text(
-                        'Configuration',
-                        style: TextStyle(
-                          color: QalamColors.teal,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+            SizedBox(
+              height: 55,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: QalamColors.sand, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                icon: _isLoading ? const CircularProgressIndicator(color: QalamColors.teal) : const Icon(Icons.rocket_launch, color: QalamColors.teal),
+                label: const Text('توليد الغرفة وبدء المسابقة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: QalamColors.teal)),
+                onPressed: _isLoading ? null : _createRealRoom,
               ),
             ),
           ],
@@ -285,42 +189,18 @@ class _HostControlScreenState extends State<HostControlScreen> {
     );
   }
 
-  // دالة مساعدة لرسم القوائم المنسدلة بشكل موحد وجميل
-  Widget _buildDropdown(String label, String hint, IconData icon, String? value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 18, color: QalamColors.teal),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: 13),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 0),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: QalamColors.teal, width: 1)),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                isExpanded: true,
-                hint: Text(hint, style: const TextStyle(color: QalamColors.teal, fontSize: 15)),
-                value: value,
-                icon: const Icon(Icons.keyboard_arrow_down, color: QalamColors.teal),
-                items: const [], // سيتم تعبئتها لاحقاً من قاعدة البيانات
-                onChanged: (val) {},
-              ),
-            ),
-          ),
-        ],
+  Widget _buildDropdown<T>(String hint, List<T> items, T? selected, void Function(T?) onChanged, String Function(T) label) {
+    return DropdownButtonFormField<T>(
+      value: selected, hint: Text(hint, style: TextStyle(color: QalamColors.cream.withOpacity(0.7))),
+      dropdownColor: QalamColors.teal, icon: const Icon(Icons.arrow_drop_down, color: QalamColors.sand),
+      style: const TextStyle(color: QalamColors.cream, fontWeight: FontWeight.bold),
+      decoration: InputDecoration(
+        filled: true, fillColor: Colors.transparent,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: QalamColors.sand)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: QalamColors.sand)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
+      items: items.map((i) => DropdownMenuItem(value: i, child: Text(label(i)))).toList(), onChanged: onChanged,
     );
   }
 }

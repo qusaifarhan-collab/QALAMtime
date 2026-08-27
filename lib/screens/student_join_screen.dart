@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'waiting_room_screen.dart';
 import 'bank_category_screen.dart';
-// تم إضافة الاستدعاء الخاص بشاشة المشرف هنا
 import 'admin_login_screen.dart';
 
 class StudentJoinScreen extends StatefulWidget {
@@ -19,11 +18,12 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
 
   Future<void> _joinRoom() async {
     final name = _nameController.text.trim();
-    final pin = _pinController.text.trim();
+    // 💡 تنظيف الرمز من أي مسافات أو رموز زائدة (حل مشكلة الغرفة غير موجودة)
+    final cleanPin = _pinController.text.replaceAll(RegExp(r'\s+'), '').trim();
 
-    if (name.isEmpty || pin.isEmpty) {
+    if (name.isEmpty || cleanPin.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الرجاء إدخال الاسم ورمز الغرفة')),
+        const SnackBar(content: Text('الرجاء إدخال الاسم ورمز الغرفة'), backgroundColor: Colors.orange),
       );
       return;
     }
@@ -35,10 +35,11 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
     try {
       final supabase = Supabase.instance.client;
 
+      // البحث في جدول live_sessions (وهو نفس الجدول الذي ينشئ فيه المشرف الغرفة)
       final roomResponse = await supabase
-          .from('competition_rooms')
-          .select('id, status')
-          .eq('pin_code', pin)
+          .from('live_sessions')
+          .select()
+          .eq('pin', cleanPin)
           .maybeSingle();
 
       if (roomResponse == null) {
@@ -49,19 +50,21 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
         throw Exception('عذراً، المسابقة قد بدأت بالفعل أو انتهت');
       }
 
+      // إضافة الطالب لجدول المشاركين (بافتراض أن الجدول room_participants يقبل رقم الغرفة)
       final roomId = roomResponse['id'];
-
-      await supabase.from('room_participants').insert({
-        'room_id': roomId,
-        'student_name': name,
-      });
+      if (roomId != null) {
+        await supabase.from('room_participants').insert({
+          'room_id': roomId,
+          'student_name': name,
+        });
+      }
 
       if (mounted) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
             builder: (context) => WaitingRoomScreen(
-              pinCode: '123456', // أو ضع المتغير الذي يحفظ الرقم السري مثل: pinController.text
+              pinCode: cleanPin, // تمرير الرمز الحقيقي النظيف بدلاً من 123456
               studentName: name,
             ),
           ),
@@ -70,7 +73,10 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -86,7 +92,7 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الرجاء كتابة اسمك أولاً قبل الدخول للبنك')),
+        const SnackBar(content: Text('الرجاء كتابة اسمك أولاً قبل الدخول للبنك'), backgroundColor: Colors.orange),
       );
       return;
     }
@@ -122,6 +128,7 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
               TextField(
                 controller: _nameController,
                 textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF145A5C)),
                 decoration: InputDecoration(
                   hintText: 'أدخل اسمك',
                   filled: true,
@@ -138,8 +145,10 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
                 controller: _pinController,
                 textAlign: TextAlign.center,
                 keyboardType: TextInputType.number,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, letterSpacing: 4, color: Color(0xFF145A5C)),
                 decoration: InputDecoration(
-                  hintText: 'رقم الغرفة (PIN) للمسابقات المباشرة',
+                  hintText: 'رقم الغرفة (PIN)',
+                  hintStyle: const TextStyle(fontSize: 14, letterSpacing: 0),
                   filled: true,
                   fillColor: const Color(0xFFE9E5D9),
                   border: OutlineInputBorder(
@@ -163,14 +172,10 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
                   ),
                   onPressed: _isLoading ? null : _joinRoom,
                   child: _isLoading
-                      ? const CircularProgressIndicator(color: Color(0xFF145A5C))
+                      ? const SizedBox(width: 25, height: 25, child: CircularProgressIndicator(color: Color(0xFF145A5C), strokeWidth: 3))
                       : const Text(
                     'دخول المسابقة المباشرة',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF145A5C),
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF145A5C)),
                   ),
                 ),
               ),
@@ -203,34 +208,23 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
                   onPressed: _openQuestionBank,
                   child: const Text(
                     'تصفح بنك الأسئلة (تدريب ذاتي)',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFE9E5D9),
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFE9E5D9)),
                   ),
                 ),
               ),
 
-              // ---> تم نقل زر دخول المشرف هنا إلى داخل الـ Column <---
               const SizedBox(height: 40),
               TextButton.icon(
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                        builder: (context) => const AdminLoginScreen()),
+                    MaterialPageRoute(builder: (context) => const AdminLoginScreen()),
                   );
                 },
-                icon: const Icon(Icons.admin_panel_settings,
-                    color: Color(0xFFDCCDB7)),
+                icon: const Icon(Icons.admin_panel_settings, color: Color(0xFFDCCDB7)),
                 label: const Text(
                   'دخول المشرف (إدارة المسابقات)',
-                  style: TextStyle(
-                    color: Color(0xFFDCCDB7),
-                    fontWeight: FontWeight.bold,
-                    decoration: TextDecoration.underline,
-                  ),
+                  style: TextStyle(color: Color(0xFFDCCDB7), fontWeight: FontWeight.bold, decoration: TextDecoration.underline),
                 ),
               ),
             ],

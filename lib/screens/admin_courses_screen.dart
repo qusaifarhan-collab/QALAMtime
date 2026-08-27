@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import '../services/database_service.dart';
 import '../models/batch_model.dart';
 import '../models/course_model.dart';
-// سنستدعي شاشة المحاضرات لاحقاً
 import 'admin_lectures_screen.dart';
 
 class AdminCoursesScreen extends StatefulWidget {
-  // هذه الشاشة تستقبل الدفعة التي تم الضغط عليها من الشاشة السابقة
   final Batch batch;
 
   const AdminCoursesScreen({Key? key, required this.batch}) : super(key: key);
@@ -29,16 +27,17 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     _loadCourses();
   }
 
-  // نجلب المواد التابعة لهذه الدفعة فقط
   Future<void> _loadCourses() async {
     setState(() => _isLoading = true);
     try {
       final data = await _dbService.getCourses(widget.batch.id!);
       setState(() => _courses = data);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+      }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -49,23 +48,46 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('إضافة مادة لـ ${widget.batch.name}'),
+        backgroundColor: const Color(0xFFE9E5D9), // كريمي
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        title: Text(
+          'إضافة مادة لـ ${widget.batch.name}',
+          style: const TextStyle(color: Color(0xFF145A5C), fontWeight: FontWeight.bold),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: _nameController,
-              decoration: const InputDecoration(
+              style: const TextStyle(color: Color(0xFF145A5C)),
+              decoration: InputDecoration(
                 labelText: 'اسم المادة (مثل: Anatomy)',
-                border: OutlineInputBorder(),
+                labelStyle: TextStyle(color: const Color(0xFF145A5C).withOpacity(0.7)),
+                enabledBorder: OutlineInputBorder(
+                  borderSide: const BorderSide(color: Color(0xFF145A5C)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: const BorderSide(color: Color(0xFF145A5C), width: 2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
             const SizedBox(height: 15),
             TextField(
               controller: _descController,
-              decoration: const InputDecoration(
+              style: const TextStyle(color: Color(0xFF145A5C)),
+              decoration: InputDecoration(
                 labelText: 'وصف بسيط للمادة (اختياري)',
-                border: OutlineInputBorder(),
+                labelStyle: TextStyle(color: const Color(0xFF145A5C).withOpacity(0.7)),
+                enabledBorder: OutlineInputBorder(
+                  borderSide: const BorderSide(color: Color(0xFF145A5C)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: const BorderSide(color: Color(0xFF145A5C), width: 2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
           ],
@@ -73,17 +95,20 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
+            child: const Text('إلغاء', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF145A5C),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
             onPressed: () async {
               if (_nameController.text.isNotEmpty) {
                 Navigator.pop(context);
                 setState(() => _isLoading = true);
 
                 final newCourse = Course(
-                  batchId: widget.batch.id!, // ربط المادة بالدفعة
+                  batchId: widget.batch.id!,
                   name: _nameController.text.trim(),
                   description: _descController.text.trim(),
                 );
@@ -92,7 +117,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
                 _loadCourses();
               }
             },
-            child: const Text('حفظ', style: TextStyle(color: Colors.white)),
+            child: const Text('حفظ', style: TextStyle(color: Color(0xFFE9E5D9), fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -102,43 +127,58 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF145A5C),
       appBar: AppBar(
-        title: Text('مواد: ${widget.batch.name}'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
+        title: Text('مواد: ${widget.batch.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: const Color(0xFFE9E5D9),
+        centerTitle: true,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddDialog,
-        label: const Text('إضافة مادة'),
+        label: const Text('إضافة مادة', style: TextStyle(fontWeight: FontWeight.bold)),
         icon: const Icon(Icons.book),
-        backgroundColor: Colors.blue,
+        backgroundColor: const Color(0xFFDCCDB7),
+        foregroundColor: const Color(0xFF145A5C),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFFDCCDB7)))
           : _courses.isEmpty
-          ? const Center(child: Text('لا توجد مواد لهذه الدفعة حتى الآن.', style: TextStyle(fontSize: 18, color: Colors.grey)))
+          ? const Center(
+        child: Text('لا توجد مواد لهذه الدفعة حتى الآن.', style: TextStyle(fontSize: 18, color: Color(0xFFE9E5D9))),
+      )
           : ListView.builder(
         itemCount: _courses.length,
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(16),
         itemBuilder: (context, index) {
           final course = _courses[index];
           return Card(
-            elevation: 2,
-            margin: const EdgeInsets.symmetric(vertical: 6),
+            color: const Color(0xFFE9E5D9),
+            elevation: 4,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            margin: const EdgeInsets.only(bottom: 12),
             child: ListTile(
-              leading: const Icon(Icons.menu_book_outlined, color: Colors.blue, size: 30),
-              title: Text(course.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-              subtitle: Text(course.description ?? 'بدون وصف'),
-              trailing: const Icon(Icons.arrow_forward_ios, color: Colors.blue),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => AdminLecturesScreen(course: course),
-                    ),
-                  );
-                },
-                // الخطوة القادمة: الانتقال لشاشة المحاضرات
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              leading: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF145A5C).withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.menu_book_outlined, color: Color(0xFF145A5C), size: 28),
+              ),
+              title: Text(course.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF145A5C))),
+              subtitle: Text(course.description ?? 'بدون وصف', style: TextStyle(color: const Color(0xFF145A5C).withOpacity(0.7))),
+              trailing: const Icon(Icons.arrow_forward_ios, color: Color(0xFF145A5C), size: 18),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => AdminLecturesScreen(course: course),
+                  ),
+                );
+              },
             ),
           );
         },

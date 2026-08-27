@@ -5,6 +5,7 @@ import '../models/batch_model.dart';
 import '../models/course_model.dart';
 import '../models/lecture_model.dart';
 import '../models/question_model.dart';
+import '../models/specialization_model.dart';
 
 class DatabaseService {
   final _supabase = Supabase.instance.client;
@@ -38,7 +39,25 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------
-  // 3. قسم الدفعات / المستويات
+  // 3. قسم التخصصات (Specializations)
+  // ---------------------------------------------------
+  Future<List<Specialization>> getSpecializations(String collegeId) async {
+    // تم الإصلاح: استخدام _supabase
+    final response = await _supabase
+        .from('specializations')
+        .select()
+        .eq('college_id', collegeId);
+
+    return (response as List).map((e) => Specialization.fromJson(e)).toList();
+  }
+
+  Future<void> addSpecialization(Specialization specialization) async {
+    // تم الإصلاح: استخدام _supabase
+    await _supabase.from('specializations').insert(specialization.toJson());
+  }
+
+  // ---------------------------------------------------
+  // 4. قسم الدفعات / المستويات
   // ---------------------------------------------------
   Future<List<Batch>> getBatches(String collegeId) async {
     final response = await _supabase
@@ -54,7 +73,7 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------
-  // 4. قسم المواد (Courses)
+  // 5. قسم المواد (Courses)
   // ---------------------------------------------------
   Future<List<Course>> getCourses(String batchId) async {
     final response = await _supabase
@@ -70,7 +89,7 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------
-  // 5. قسم المحاضرات (Lectures)
+  // 6. قسم المحاضرات (Lectures)
   // ---------------------------------------------------
   Future<List<Lecture>> getLectures(String courseId) async {
     final response = await _supabase
@@ -86,11 +105,8 @@ class DatabaseService {
   }
 
   // ---------------------------------------------------
-// ---------------------------------------------------
-  // 6. قسم الأسئلة (Questions)
+  // 7. قسم الأسئلة (Questions)
   // ---------------------------------------------------
-
-  // جلب الأسئلة التابعة لمحاضرة معينة
   Future<List<Question>> getQuestions(String lectureId) async {
     final response = await _supabase
         .from('questions')
@@ -100,7 +116,16 @@ class DatabaseService {
     return response.map((json) => Question.fromJson(json)).toList();
   }
 
-  // إضافة سؤال جديد
   Future<void> addQuestion(Question question) async {
     await _supabase.from('questions').insert(question.toJson());
-  }}
+  }
+
+
+Future<void> bulkInsertQuestions(List<Map<String, dynamic>> questionsList) async {
+  try {
+    await _supabase.from('questions').insert(questionsList);
+  } catch (e) {
+    throw Exception('فشل في الإدخال الجماعي: $e');
+  }
+  }
+}

@@ -3,6 +3,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'chat_widget.dart';
 import 'auth_screen.dart';
 import 'create_room_screen.dart';
+// 💡 استدعاء الشاشة الجديدة وملف الألوان
+import 'screens/admin_bulk_import_screen.dart';
+import '../theme/qalam_colors.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({Key? key}) : super(key: key);
@@ -300,7 +303,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('QALAMtime', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+          title: const Text('QALAM-Q', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.2)),
           backgroundColor: const Color(0xFF1F497D),
           centerTitle: true,
           leading: PopupMenuButton<String>(
@@ -389,6 +392,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // 💡 الزر الجديد: الإدخال الجماعي للأسئلة
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12.0),
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: QalamColors.sand,
+                                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              icon: const Icon(Icons.playlist_add, color: QalamColors.teal),
+                              label: const Text('الإدخال الجماعي للأسئلة', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 16)),
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (context) => const AdminBulkImportScreen()),
+                                );
+                              },
+                            ),
+                          ),
+                          // زر التكرار الحالي
                           Padding(
                             padding: const EdgeInsets.only(bottom: 16.0),
                             child: OutlinedButton.icon(

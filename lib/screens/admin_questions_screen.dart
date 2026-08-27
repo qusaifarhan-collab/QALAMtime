@@ -1,136 +1,388 @@
 import 'package:flutter/material.dart';
-import '../theme/qalam_colors.dart';
-// import '../services/database_service.dart'; // فعّله عند ربط قاعدة البيانات
-// import '../models/lecture_model.dart';      // فعّله عند استخدام الموديل
-// import '../models/question_model.dart';     // فعّله عند استخدام الموديل
+import '../services/database_service.dart';
+import '../models/lecture_model.dart';
+import '../models/question_model.dart';
 
 class AdminQuestionsScreen extends StatefulWidget {
-  // final Lecture lecture; // سيتم تفعيلها لاحقاً
-  final String lectureTitle; // استخدمت نص عادي مؤقتاً لكي يشتغل معك الآن بدون أخطاء
+  final Lecture lecture;
 
-  const AdminQuestionsScreen({Key? key, required this.lectureTitle}) : super(key: key);
+  const AdminQuestionsScreen({Key? key, required this.lecture}) : super(key: key);
 
   @override
   State<AdminQuestionsScreen> createState() => _AdminQuestionsScreenState();
 }
 
 class _AdminQuestionsScreenState extends State<AdminQuestionsScreen> {
-  // متحكمات النصوص لجميع حقول السؤال
-  final TextEditingController _qController = TextEditingController();
-  final TextEditingController _optAController = TextEditingController();
-  final TextEditingController _optBController = TextEditingController();
-  final TextEditingController _optCController = TextEditingController();
-  final TextEditingController _optDController = TextEditingController();
-  final TextEditingController _expController = TextEditingController();
+  final DatabaseService _dbService = DatabaseService();
+  List<Question> _questions = [];
+  bool _isLoading = true;
 
-  String _correctOption = 'A'; // الإجابة الصحيحة الافتراضية
+  @override
+  void initState() {
+    super.initState();
+    _loadQuestions();
+  }
 
-  // قائمة وهمية للتجربة (استبدلها لاحقاً بجلب البيانات من القاعدة)
-  final List<Map<String, dynamic>> _questions = [];
-  bool _isLoading = false;
+  Future<void> _loadQuestions() async {
+    setState(() => _isLoading = true);
+    try {
+      final data = await _dbService.getQuestions(widget.lecture.id!);
+      setState(() => _questions = data);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'), backgroundColor: Colors.red));
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
-  void _showAddDialog() {
-    // تنظيف الحقول عند فتح النافذة
-    _qController.clear();
-    _optAController.clear();
-    _optBController.clear();
-    _optCController.clear();
-    _optDController.clear();
-    _expController.clear();
-    _correctOption = 'A';
+  // =========================================================================
+  // 1. الخيار الأول: الإدخال الفردي (Single Question Dialog)
+  // =========================================================================
+  void _showSingleAddDialog() {
+    final qController = TextEditingController();
+    final optAController = TextEditingController();
+    final optBController = TextEditingController();
+    final optCController = TextEditingController();
+    final optDController = TextEditingController();
+    String selectedCorrect = 'A';
 
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setStateDialog) {
-          return Dialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            backgroundColor: QalamColors.cream,
-            insetPadding: const EdgeInsets.all(16),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFFE9E5D9),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Text('➕ إضافة سؤال فردي', style: TextStyle(color: Color(0xFF145A5C), fontWeight: FontWeight.bold)),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: qController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(labelText: 'نص السؤال الطبي...', border: OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(controller: optAController, decoration: const InputDecoration(labelText: 'الخيار (A)', border: OutlineInputBorder())),
+                    const SizedBox(height: 8),
+                    TextField(controller: optBController, decoration: const InputDecoration(labelText: 'الخيار (B)', border: OutlineInputBorder())),
+                    const SizedBox(height: 8),
+                    TextField(controller: optCController, decoration: const InputDecoration(labelText: 'الخيار (C)', border: OutlineInputBorder())),
+                    const SizedBox(height: 8),
+                    TextField(controller: optDController, decoration: const InputDecoration(labelText: 'الخيار (D)', border: OutlineInputBorder())),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: selectedCorrect,
+                      decoration: const InputDecoration(labelText: 'حدد الإجابة الصحيحة', border: OutlineInputBorder()),
+                      items: const [
+                        DropdownMenuItem(value: 'A', child: Text('الخيار (A)')),
+                        DropdownMenuItem(value: 'B', child: Text('الخيار (B)')),
+                        DropdownMenuItem(value: 'C', child: Text('الخيار (C)')),
+                        DropdownMenuItem(value: 'D', child: Text('الخيار (D)')),
+                      ],
+                      onChanged: (val) => setDialogState(() => selectedCorrect = val!),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء', style: TextStyle(color: Colors.red))),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF145A5C)),
+                  onPressed: () async {
+                    if (qController.text.trim().isNotEmpty && optAController.text.trim().isNotEmpty && optBController.text.trim().isNotEmpty) {
+                      String correctText = optAController.text.trim();
+                      if (selectedCorrect == 'B') correctText = optBController.text.trim();
+                      if (selectedCorrect == 'C') correctText = optCController.text.trim();
+                      if (selectedCorrect == 'D') correctText = optDController.text.trim();
+
+                      final newQ = Question(
+                        lectureId: widget.lecture.id!,
+                        questionText: qController.text.trim(),
+                        optionA: optAController.text.trim(),
+                        optionB: optBController.text.trim(),
+                        optionC: optCController.text.trim().isNotEmpty ? optCController.text.trim() : '-',
+                        optionD: optDController.text.trim().isNotEmpty ? optDController.text.trim() : '-',
+                        correctOption: correctText,
+                      );
+
+                      await _dbService.addQuestion(newQ);
+                      if (context.mounted) {
+                        Navigator.pop(context);
+                        _loadQuestions();
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ السؤال الفردي بنجاح!'), backgroundColor: Colors.green));
+                      }
+                    }
+                  },
+                  child: const Text('حفظ السؤال', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // =========================================================================
+  // 2. الخيار الثاني: الإدخال بالكمية مع المحلل الذكي الصامد
+  // =========================================================================
+  List<Question> _parseBulkText(String text) {
+    List<Question> parsedQuestions = [];
+    String cleanText = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
+    List<String> lines = cleanText.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+
+    String currentQ = '';
+    String currentA = '';
+    String currentB = '';
+    String currentC = '';
+    String currentD = '';
+    String currentAns = '';
+
+    void saveCurrent() {
+      if (currentQ.isNotEmpty && currentA.isNotEmpty && currentB.isNotEmpty) {
+        String correctText = currentA;
+        String ansUpper = currentAns.toUpperCase();
+
+        if (ansUpper.startsWith('B') || ansUpper.contains('B.') || ansUpper.contains('B)') || ansUpper.contains(' 2') || ansUpper.contains('ب')) {
+          correctText = currentB;
+        } else if (ansUpper.startsWith('C') || ansUpper.contains('C.') || ansUpper.contains('C)') || ansUpper.contains(' 3') || ansUpper.contains('ج')) {
+          correctText = currentC;
+        } else if (ansUpper.startsWith('D') || ansUpper.contains('D.') || ansUpper.contains('D)') || ansUpper.contains(' 4') || ansUpper.contains('د')) {
+          correctText = currentD;
+        } else {
+          // فحص تطابق النص الصافي
+          String cleanAns = currentAns.replaceAll(RegExp(r'^(?:answer|ans|الإجابة|الاجابة|الجواب)\s*[:\-]?\s*(?:[a-d1-4أ-د][\.\:\-\)\s]+)?', caseSensitive: false), '').trim().toLowerCase();
+          if (cleanAns.isNotEmpty) {
+            if (currentB.toLowerCase().contains(cleanAns)) correctText = currentB;
+            else if (currentC.toLowerCase().contains(cleanAns)) correctText = currentC;
+            else if (currentD.toLowerCase().contains(cleanAns)) correctText = currentD;
+            else correctText = currentA;
+          } else {
+            correctText = currentA;
+          }
+        }
+
+        parsedQuestions.add(Question(
+          lectureId: widget.lecture.id!,
+          questionText: currentQ,
+          optionA: currentA,
+          optionB: currentB,
+          optionC: currentC.isNotEmpty ? currentC : '-',
+          optionD: currentD.isNotEmpty ? currentD : '-',
+          correctOption: correctText,
+        ));
+      }
+      currentQ = '';
+      currentA = '';
+      currentB = '';
+      currentC = '';
+      currentD = '';
+      currentAns = '';
+    }
+
+    for (int i = 0; i < lines.length; i++) {
+      String line = lines[i];
+
+      if (line == '---' || line.startsWith('===')) {
+        if (currentQ.isNotEmpty && currentA.isNotEmpty) {
+          saveCurrent();
+        }
+        continue;
+      }
+
+      // قراءة سطر الإجابة
+      if (RegExp(r'^(?:answer|ans|الإجابة|الاجابة|الجواب)\s*[:\-]', caseSensitive: false).hasMatch(line) ||
+          line.toLowerCase().startsWith('answer:') || line.toLowerCase().startsWith('ans:')) {
+        currentAns = line.split(RegExp(r'[:\-]')).sublist(1).join(':').trim();
+        saveCurrent();
+        continue;
+      }
+
+      // قراءة الخيارات
+      final matchA = RegExp(r'^(?:a|1|أ)[\.\:\-\)\s]\s*(.*)$', caseSensitive: false).firstMatch(line);
+      final matchB = RegExp(r'^(?:b|2|ب)[\.\:\-\)\s]\s*(.*)$', caseSensitive: false).firstMatch(line);
+      final matchC = RegExp(r'^(?:c|3|ج)[\.\:\-\)\s]\s*(.*)$', caseSensitive: false).firstMatch(line);
+      final matchD = RegExp(r'^(?:d|4|د)[\.\:\-\)\s]\s*(.*)$', caseSensitive: false).firstMatch(line);
+
+      if (matchA != null && currentQ.isNotEmpty && currentA.isEmpty) {
+        currentA = matchA.group(1)?.trim() ?? '';
+      } else if (matchB != null && currentA.isNotEmpty && currentB.isEmpty) {
+        currentB = matchB.group(1)?.trim() ?? '';
+      } else if (matchC != null && currentB.isNotEmpty && currentC.isEmpty) {
+        currentC = matchC.group(1)?.trim() ?? '';
+      } else if (matchD != null && currentC.isNotEmpty && currentD.isEmpty) {
+        currentD = matchD.group(1)?.trim() ?? '';
+      } else {
+        if (currentA.isEmpty) {
+          String cleanLine = line.replaceFirst(RegExp(r'^\d+[\.\:\-\)\s]+'), '').trim();
+          currentQ = currentQ.isEmpty ? cleanLine : '$currentQ $cleanLine';
+        } else {
+          saveCurrent();
+          currentQ = line.replaceFirst(RegExp(r'^\d+[\.\:\-\)\s]+'), '').trim();
+        }
+      }
+    }
+    saveCurrent();
+    return parsedQuestions;
+  }
+
+  void _showBulkAddDialog() {
+    final bulkController = TextEditingController();
+    bool isUploading = false;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFFE9E5D9),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Text('📦 إدخال الأسئلة بالكمية (Bulk Insert)', style: TextStyle(color: Color(0xFF145A5C), fontWeight: FontWeight.bold)),
+              content: SizedBox(
+                width: 500,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('الصق الأسئلة مباشرة بأي صيغة كانت:', style: TextStyle(color: Color(0xFF145A5C), fontSize: 13, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: bulkController,
+                      maxLines: 12,
+                      style: const TextStyle(color: Color(0xFF145A5C), fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: 'مثال:\n1. Ramsay hunt syndrome all are true except:\na. VII Nerve is involved\nb. Facial muscle are involved\nc. Facial vesicle is seen\nd. Herpes zoster is etiologic agent\nAnswer: c\n---\n2. Next question...',
+                        hintStyle: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isUploading ? null : () => Navigator.pop(context),
+                  child: const Text('إلغاء', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF145A5C)),
+                  onPressed: isUploading ? null : () async {
+                    final rawText = bulkController.text.trim();
+                    if (rawText.isEmpty) return;
+
+                    final questionsList = _parseBulkText(rawText);
+
+                    if (questionsList.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('لم يتم التعرف على الأسئلة! تأكد من وجود نص السؤال والخيارات'), backgroundColor: Colors.orange),
+                      );
+                      return;
+                    }
+
+                    setDialogState(() => isUploading = true);
+
+                    try {
+                      for (var q in questionsList) {
+                        await _dbService.addQuestion(q);
+                      }
+                      if (context.mounted) {
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('تمت إضافة وحفظ ${questionsList.length} أسئلة بنجاح! 🎉'), backgroundColor: Colors.green),
+                        );
+                        _loadQuestions();
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ أثناء الحفظ: $e'), backgroundColor: Colors.red));
+                      }
+                    }
+                    setDialogState(() => isUploading = false);
+                  },
+                  child: isUploading
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('حفظ الأسئلة بالكمية', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // =========================================================================
+  // 3. بناء واجهة العرض مع الزرين العائمين
+  // =========================================================================
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF145A5C),
+      appBar: AppBar(
+        title: Text('أسئلة: ${widget.lecture.title}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: const Color(0xFFE9E5D9),
+        centerTitle: true,
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // الزر الأول: إضافة بالكمية
+          FloatingActionButton.extended(
+            heroTag: 'bulk_add_btn',
+            onPressed: _showBulkAddDialog,
+            label: const Text('إدخال بالكمية (Bulk)', style: TextStyle(fontWeight: FontWeight.bold)),
+            icon: const Icon(Icons.playlist_add),
+            backgroundColor: const Color(0xFFDCCDB7),
+            foregroundColor: const Color(0xFF145A5C),
+          ),
+          const SizedBox(height: 12),
+          // الزر الثاني: إضافة فردي
+          FloatingActionButton.extended(
+            heroTag: 'single_add_btn',
+            onPressed: _showSingleAddDialog,
+            label: const Text('إضافة سؤال فردي', style: TextStyle(fontWeight: FontWeight.bold)),
+            icon: const Icon(Icons.add_task),
+            backgroundColor: const Color(0xFFE9E5D9),
+            foregroundColor: const Color(0xFF145A5C),
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFFDCCDB7)))
+          : _questions.isEmpty
+          ? const Center(child: Text('لا توجد أسئلة في هذه المحاضرة.', style: TextStyle(fontSize: 18, color: Color(0xFFE9E5D9))))
+          : ListView.builder(
+        itemCount: _questions.length,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+        itemBuilder: (context, index) {
+          final q = _questions[index];
+          return Card(
+            color: const Color(0xFFE9E5D9),
+            margin: const EdgeInsets.only(bottom: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.add_circle, color: QalamColors.teal),
-                      SizedBox(width: 10),
-                      Text('إضافة سؤال جديد للبنك', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: QalamColors.teal)),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  _buildTextField(_qController, 'نص السؤال', maxLines: 3),
-                  const SizedBox(height: 12),
-                  _buildTextField(_optAController, 'الخيار A'),
-                  const SizedBox(height: 12),
-                  _buildTextField(_optBController, 'الخيار B'),
-                  const SizedBox(height: 12),
-                  _buildTextField(_optCController, 'الخيار C'),
-                  const SizedBox(height: 12),
-                  _buildTextField(_optDController, 'الخيار D'),
-                  const SizedBox(height: 16),
-                  const Text('الإجابة الصحيحة:', style: TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal)),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: _correctOption,
-                    dropdownColor: QalamColors.cream,
-                    icon: const Icon(Icons.arrow_drop_down, color: QalamColors.teal),
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: QalamColors.sand)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: QalamColors.sand.withOpacity(0.5))),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: QalamColors.teal, width: 2)),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'A', child: Text('الخيار A', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold))),
-                      DropdownMenuItem(value: 'B', child: Text('الخيار B', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold))),
-                      DropdownMenuItem(value: 'C', child: Text('الخيار C', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold))),
-                      DropdownMenuItem(value: 'D', child: Text('الخيار D', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold))),
-                    ],
-                    onChanged: (value) => setStateDialog(() => _correctOption = value!),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(_expController, 'الشرح الطبي / ملاحظات الذكاء الاصطناعي', maxLines: 2),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('إلغاء', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 16)),
-                      ),
-                      const SizedBox(width: 15),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: QalamColors.teal,
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: () {
-                          // محاكاة حفظ السؤال محلياً لترى النتيجة
-                          if (_qController.text.isNotEmpty && _optAController.text.isNotEmpty) {
-                            setState(() {
-                              _questions.add({
-                                'q': _qController.text,
-                                'a': _optAController.text,
-                                'b': _optBController.text,
-                                'c': _optCController.text,
-                                'd': _optDController.text,
-                                'correct': _correctOption,
-                                'exp': _expController.text,
-                              });
-                            });
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ السؤال في البنك بنجاح!'), backgroundColor: QalamColors.teal));
-                          }
-                        },
-                        child: const Text('حفظ السؤال', style: TextStyle(color: QalamColors.cream, fontWeight: FontWeight.bold, fontSize: 16)),
-                      ),
-                    ],
-                  ),
+                  Text('${index + 1}. ${q.questionText}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF145A5C))),
+                  const Divider(color: Color(0xFFDCCDB7), thickness: 1, height: 20),
+                  _buildOptionRow('A', q.optionA, q.correctOption),
+                  _buildOptionRow('B', q.optionB, q.correctOption),
+                  _buildOptionRow('C', q.optionC, q.correctOption),
+                  _buildOptionRow('D', q.optionD, q.correctOption),
                 ],
               ),
             ),
@@ -140,111 +392,24 @@ class _AdminQuestionsScreenState extends State<AdminQuestionsScreen> {
     );
   }
 
-  // دالة مساعدة لبناء حقول النص بشكل أنيق
-  Widget _buildTextField(TextEditingController controller, String label, {int maxLines = 1}) {
-    return TextField(
-      controller: controller,
-      maxLines: maxLines,
-      style: const TextStyle(color: QalamColors.teal),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: QalamColors.teal.withOpacity(0.6)),
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: QalamColors.sand)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: QalamColors.sand.withOpacity(0.5))),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: QalamColors.teal, width: 2)),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: QalamColors.teal,
-        appBar: AppBar(
-          title: Text('أسئلة: ${widget.lectureTitle}', style: const TextStyle(color: QalamColors.cream, fontWeight: FontWeight.bold)),
-          backgroundColor: QalamColors.teal,
-          elevation: 0,
-          iconTheme: const IconThemeData(color: QalamColors.cream),
-          centerTitle: true,
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: _showAddDialog,
-          label: const Text('إضافة سؤال', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 16)),
-          icon: const Icon(Icons.add_task, color: QalamColors.teal),
-          backgroundColor: QalamColors.sand,
-        ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: QalamColors.sand))
-            : _questions.isEmpty
-            ? const Center(
-          child: Text(
-            'لا توجد أسئلة في هذا القسم حالياً.\nابدأ بإضافة أسئلة للبنك!',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 18, color: QalamColors.cream, height: 1.5, fontWeight: FontWeight.bold),
-          ),
-        )
-            : ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: _questions.length,
-          itemBuilder: (context, index) {
-            final q = _questions[index];
-            return Card(
-              color: QalamColors.cream,
-              elevation: 0,
-              margin: const EdgeInsets.only(bottom: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: QalamColors.sand, width: 1.5)),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('س ${index + 1}: ${q['q']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: QalamColors.teal, height: 1.4)),
-                    const Divider(color: QalamColors.sand, height: 24, thickness: 1),
-                    _buildOptionText('A', q['a'], q['correct']),
-                    _buildOptionText('B', q['b'], q['correct']),
-                    _buildOptionText('C', q['c'], q['correct']),
-                    _buildOptionText('D', q['d'], q['correct']),
-                    if (q['exp'].toString().isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(color: QalamColors.teal.withOpacity(0.05), borderRadius: BorderRadius.circular(8)),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.lightbulb, color: QalamColors.sand, size: 20),
-                            const SizedBox(width: 8),
-                            Expanded(child: Text('الشرح: ${q['exp']}', style: const TextStyle(fontSize: 13, color: QalamColors.teal, height: 1.4))),
-                          ],
-                        ),
-                      )
-                    ]
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  // دالة لعرض الخيارات وتلوين الإجابة الصحيحة بالأخضر
-  Widget _buildOptionText(String letter, String text, String correct) {
-    bool isCorrect = letter == correct;
+  Widget _buildOptionRow(String letter, String optionText, String correctText) {
+    bool isCorrect = optionText == correctText;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6.0),
-      child: Text(
-        '$letter) $text',
-        style: TextStyle(
-          color: isCorrect ? Colors.green.shade700 : QalamColors.teal.withOpacity(0.8),
-          fontWeight: isCorrect ? FontWeight.bold : FontWeight.w500,
-          fontSize: 15,
-        ),
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
+      child: Row(
+        children: [
+          Text('$letter) ', style: TextStyle(fontWeight: FontWeight.bold, color: isCorrect ? Colors.green.shade700 : const Color(0xFF145A5C))),
+          Expanded(
+            child: Text(
+              optionText,
+              style: TextStyle(
+                color: isCorrect ? Colors.green.shade700 : const Color(0xFF145A5C).withOpacity(0.8),
+                fontWeight: isCorrect ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ),
+          if (isCorrect) Icon(Icons.check_circle, color: Colors.green.shade700, size: 18),
+        ],
       ),
     );
   }

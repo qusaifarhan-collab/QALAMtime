@@ -1,248 +1,146 @@
 import 'package:flutter/material.dart';
-import 'theme/qalam_colors.dart'; // استدعاء ملف الألوان الصحيح
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../theme/qalam_colors.dart';
 
 class AcademicChatView extends StatefulWidget {
-  const AcademicChatView({Key? key}) : super(key: key);
+  const AcademicChatView({super.key});
+
   @override
   State<AcademicChatView> createState() => _AcademicChatViewState();
 }
 
 class _AcademicChatViewState extends State<AcademicChatView> {
-  final List<Map<String, dynamic>> _friends = [
-    {'id': '1', 'name': 'د. أحمد (صديق)', 'lastMessage': 'متى سنبدأ جلسة التركيز؟', 'time': '10:30 ص'},
-    {'id': '2', 'name': 'زميل دراسة', 'lastMessage': 'تم حل 40 سؤال من بنك الأسئلة', 'time': '09:15 ص'},
-  ];
+  final TextEditingController _chatController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final List<Map<String, String>> _messages = [];
+  bool _isLoading = false;
+
+  // 💡 رابط السيرفر الذي اختبرناه في Supabase واشتغل بنجاح
+  final Uri _apiUrl = Uri.parse('https://njbttlloeboxjlcwmexa.supabase.co/functions/v1/ask-gemini');
+  final String _supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5qYnR0bGxvZWJveGpsY3dtZXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxMDY2NjMsImV4cCI6MjA5ODY4MjY2M30.N469oDtc06Ti_YBY2ZzE-vC2tiR-whNJVn1hNL8bd0A';
+
+  @override
+  void initState() {
+    super.initState();
+    _messages.add({'sender': 'ai', 'text': 'أهلاً بك يا دكتور! أنا المساعد الأكاديمي "قلم AI". تفضل بطرح أي سؤال طبي.'});
+  }
+
+  Future<void> _sendMessage() async {
+    if (_chatController.text.trim().isEmpty) return;
+
+    final userText = _chatController.text.trim();
+    _chatController.clear();
+
+    setState(() {
+      _messages.add({'sender': 'user', 'text': userText});
+      _isLoading = true;
+    });
+    _scrollToBottom();
+
+    try {
+      final response = await http.post(
+        _apiUrl,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $_supabaseAnonKey',
+        },
+        body: jsonEncode({'prompt': userText}),
+      );
+
+      if (response.statusCode == 200) {
+        final decodedData = jsonDecode(utf8.decode(response.bodyBytes));
+        setState(() {
+          _messages.add({'sender': 'ai', 'text': decodedData['reply'] ?? 'لا يوجد رد.'});
+        });
+      } else {
+        setState(() {
+          _messages.add({'sender': 'ai', 'text': 'عذراً، حدث خطأ من السيرفر (الكود: ${response.statusCode})'});
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _messages.add({'sender': 'ai', 'text': 'تعذر الاتصال، يرجى التأكد من الإنترنت.'});
+      });
+    }
+    setState(() => _isLoading = false);
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom() {
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(_scrollController.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: QalamColors.teal, // الخلفية الزيتية الأساسية
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      backgroundColor: QalamColors.teal,
+      appBar: AppBar(
+        backgroundColor: QalamColors.sand,
+        elevation: 0,
+        title: const Text('قلم AI', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold)),
+        centerTitle: true,
+      ),
+      body: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 40.0, right: 20.0, left: 20.0, bottom: 20.0),
-            child: Text(
-                'المحادثات الأكاديمية',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: QalamColors.cream)
-            ),
-          ),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _friends.length,
+              controller: _scrollController,
+              padding: const EdgeInsets.all(16),
+              itemCount: _messages.length,
               itemBuilder: (context, index) {
-                final friend = _friends[index];
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: QalamColors.cream, // خلفية كريمية لكل محادثة
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    leading: CircleAvatar(
-                      backgroundColor: QalamColors.teal.withOpacity(0.1),
-                      radius: 25,
-                      child: const Icon(Icons.person, color: QalamColors.teal, size: 30),
+                final isUser = _messages[index]['sender'] == 'user';
+                return Align(
+                  alignment: isUser ? Alignment.centerLeft : Alignment.centerRight,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
+                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+                    decoration: BoxDecoration(
+                      color: isUser ? QalamColors.sand : QalamColors.cream,
+                      borderRadius: BorderRadius.circular(15),
                     ),
-                    title: Text(
-                        friend['name'],
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: 16)
+                    child: Text(
+                      _messages[index]['text']!,
+                      style: const TextStyle(fontSize: 16, color: QalamColors.teal, height: 1.5),
                     ),
-                    subtitle: Text(
-                        friend['lastMessage'],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: QalamColors.teal.withOpacity(0.7))
-                    ),
-                    trailing: Text(
-                        friend['time'],
-                        style: const TextStyle(color: QalamColors.teal, fontSize: 12, fontWeight: FontWeight.bold)
-                    ),
-                    onTap: () {
-                      Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (context) => ChatRoomScreen(friendName: friend['name'], friendId: friend['id'])
-                          )
-                      );
-                    },
                   ),
                 );
               },
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// شاشة غرفة المحادثة الفردية
-// ============================================================================
-class ChatRoomScreen extends StatefulWidget {
-  final String friendName;
-  final String friendId;
-  const ChatRoomScreen({Key? key, required this.friendName, required this.friendId}) : super(key: key);
-  @override
-  State<ChatRoomScreen> createState() => _ChatRoomScreenState();
-}
-
-class _ChatRoomScreenState extends State<ChatRoomScreen> {
-  final TextEditingController _messageController = TextEditingController();
-
-  final List<Map<String, dynamic>> _messages = [
-    {'id': 'm1', 'senderId': '1', 'text': 'السلام عليكم، هل أنت جاهز للمذاكرة؟', 'isMe': false},
-    {'id': 'm2', 'senderId': 'me', 'text': 'وعليكم السلام، نعم جاهز.', 'isMe': true},
-  ];
-
-  void _sendMessage() {
-    if (_messageController.text.trim().isEmpty) return;
-    setState(() {
-      _messages.add({'id': DateTime.now().toString(), 'senderId': 'me', 'text': _messageController.text.trim(), 'isMe': true});
-    });
-    _messageController.clear();
-  }
-
-  void _blockUser() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: QalamColors.cream,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        title: const Text('تأكيد الحظر', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold)),
-        content: Text('هل أنت متأكد أنك تريد حظر ${widget.friendName}؟', style: const TextStyle(color: QalamColors.teal)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء', style: TextStyle(color: QalamColors.teal))),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حظر المستخدم.')));
-            },
-            child: const Text('حظر', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: QalamColors.teal, // خلفية الشات زيتية
-        appBar: AppBar(
-          backgroundColor: QalamColors.teal,
-          elevation: 0,
-          iconTheme: const IconThemeData(color: QalamColors.cream),
-          title: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: QalamColors.cream,
-                radius: 18,
-                child: const Icon(Icons.person, color: QalamColors.teal, size: 20),
-              ),
-              const SizedBox(width: 10),
-              Text(widget.friendName, style: const TextStyle(color: QalamColors.cream, fontSize: 18, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          actions: [
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: QalamColors.cream),
-              color: QalamColors.cream,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              onSelected: (val) { if (val == 'block') _blockUser(); },
-              itemBuilder: (context) => [
-                const PopupMenuItem(
-                    value: 'block',
-                    child: Row(children: [Icon(Icons.block, color: Colors.red, size: 20), SizedBox(width: 10), Text('حظر المستخدم', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold))])
+          if (_isLoading) const Padding(padding: EdgeInsets.all(8.0), child: Text('قلم AI يكتب الرد...', style: TextStyle(color: QalamColors.sand))),
+          Container(
+            padding: const EdgeInsets.all(16),
+            color: QalamColors.teal,
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _chatController,
+                    style: const TextStyle(color: QalamColors.teal),
+                    decoration: InputDecoration(
+                      hintText: 'اسأل عن أي مصطلح طبي...',
+                      filled: true,
+                      fillColor: QalamColors.cream,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(25), borderSide: BorderSide.none),
+                    ),
+                    onSubmitted: (_) => _sendMessage(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GestureDetector(
+                  onTap: _sendMessage,
+                  child: const CircleAvatar(backgroundColor: QalamColors.sand, child: Icon(Icons.send, color: QalamColors.teal)),
                 ),
               ],
-            )
-          ],
-        ),
-        body: Column(
-          children: [
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.all(20),
-                itemCount: _messages.length,
-                itemBuilder: (context, index) {
-                  final msg = _messages[index];
-                  bool isMe = msg['isMe'];
-
-                  return Align(
-                    alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 15),
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-                      decoration: BoxDecoration(
-                        color: isMe ? QalamColors.sand : QalamColors.cream, // الرملي لرسائلك، والكريمي لرسائل صديقك
-                        borderRadius: BorderRadius.only(
-                          topLeft: const Radius.circular(20),
-                          topRight: const Radius.circular(20),
-                          bottomLeft: Radius.circular(isMe ? 20 : 0), // زاوية حادة لفقاعة المستلم
-                          bottomRight: Radius.circular(isMe ? 0 : 20), // زاوية حادة لفقاعة المرسل
-                        ),
-                      ),
-                      child: Text(
-                          msg['text'],
-                          style: const TextStyle(color: QalamColors.teal, fontSize: 16, fontWeight: FontWeight.w600),
-                          textAlign: TextAlign.right
-                      ),
-                    ),
-                  );
-                },
-              ),
             ),
-
-            // منطقة إدخال النص
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
-              decoration: BoxDecoration(
-                color: QalamColors.teal,
-                border: Border(top: BorderSide(color: QalamColors.cream.withOpacity(0.2))),
-              ),
-              child: SafeArea(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _messageController,
-                        textDirection: TextDirection.rtl,
-                        style: const TextStyle(color: QalamColors.teal),
-                        decoration: InputDecoration(
-                            hintText: 'اكتب رسالتك هنا...',
-                            hintStyle: TextStyle(color: QalamColors.teal.withOpacity(0.5)),
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(30),
-                                borderSide: BorderSide.none
-                            ),
-                            filled: true,
-                            fillColor: QalamColors.cream, // خلفية حقل الإدخال كريمية
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15)
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    CircleAvatar(
-                        backgroundColor: QalamColors.sand,
-                        radius: 25,
-                        child: IconButton(
-                            icon: const Icon(Icons.send, color: QalamColors.teal),
-                            onPressed: _sendMessage
-                        )
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'admin_dashboard_screen.dart'; // تم تفعيل الاستدعاء
+import '../theme/qalam_colors.dart'; // 💡 استدعاء ملف الألوان لتوحيد الهوية
+import 'admin_dashboard_screen.dart';
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
@@ -9,22 +10,30 @@ class AdminLoginScreen extends StatefulWidget {
 }
 
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
-  final TextEditingController _passcodeController = TextEditingController();
-  final String _masterPasscode = "1234";
+  // 💡 إضافة متحكم للإيميل ومتحكم لكلمة المرور
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+
   String _errorMessage = "";
 
-  void _verifyPasscode() {
-    if (_passcodeController.text == _masterPasscode) {
+  void _verifyLogin() {
+    // 💡 بيانات دخول المشرف (يمكنك تعديلها أو ربطها لاحقاً بـ Supabase Auth)
+    final String adminEmail = "admin@qalam.com";
+    final String adminPassword = "123456";
+
+    if (_emailController.text.trim().toLowerCase() == adminEmail &&
+        _passwordController.text == adminPassword) {
+
+      // التوجيه الصحيح للوحة التحكم عند نجاح تسجيل الدخول
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (context) => const AdminDashboardScreen(), // التوجيه الصحيح
+          builder: (context) => const AdminDashboardScreen(),
         ),
       );
     } else {
       setState(() {
-        _errorMessage = "الرمز السري غير صحيح";
-        _passcodeController.clear();
+        _errorMessage = "البريد الإلكتروني أو كلمة المرور غير صحيحة";
       });
     }
   }
@@ -32,62 +41,97 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1E5654),
+      backgroundColor: QalamColors.teal, // الخلفية باللون الزيتي الفخم
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Color(0xFFDCCDB7)),
+        iconTheme: const IconThemeData(color: QalamColors.cream),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.lock_person, size: 80, color: Color(0xFFDCCDB7)),
-            const SizedBox(height: 20),
-            const Text(
-              "بوابة المشرف",
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Color(0xFFDCCDB7)),
-            ),
-            const SizedBox(height: 30),
-            TextField(
-              controller: _passcodeController,
-              obscureText: false, // تم تغييرها إلى false لإظهار الأرقام كنص عادي غير منقط
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 3, // تباعد خفيف وواضح للأرقام
-                color: Color(0xFF1E5654),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // أيقونة المشرف
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: QalamColors.sand.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.admin_panel_settings, size: 80, color: QalamColors.sand),
               ),
-              decoration: InputDecoration(
-                hintText: "أدخل الرمز السري",
-                hintStyle: const TextStyle(letterSpacing: 0, fontSize: 16),
-                filled: true,
-                fillColor: Colors.white,
-                errorText: _errorMessage.isEmpty ? null : _errorMessage,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
+              const SizedBox(height: 20),
+
+              const Text(
+                "بوابة المشرفين",
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: QalamColors.cream),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                "الرجاء تسجيل الدخول للوصول إلى لوحة التحكم",
+                style: TextStyle(fontSize: 14, color: QalamColors.cream.withValues(alpha: 0.7)),
+              ),
+              const SizedBox(height: 40),
+
+              // 💡 حقل البريد الإلكتروني
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                style: const TextStyle(fontSize: 18, color: QalamColors.teal, fontWeight: FontWeight.bold),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.email, color: QalamColors.teal),
+                  hintText: "البريد الإلكتروني",
+                  hintStyle: TextStyle(color: QalamColors.teal.withValues(alpha: 0.5), fontSize: 16),
+                  filled: true,
+                  fillColor: QalamColors.cream,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(15),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 30),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFDCCDB7),
-                  foregroundColor: const Color(0xFF1E5654),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              const SizedBox(height: 15),
+
+              // 💡 حقل كلمة المرور
+              TextField(
+                controller: _passwordController,
+                obscureText: true, // إخفاء كلمة المرور (نجوم/نقاط)
+                style: const TextStyle(fontSize: 18, color: QalamColors.teal, fontWeight: FontWeight.bold, letterSpacing: 2),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.lock, color: QalamColors.teal),
+                  hintText: "كلمة المرور",
+                  hintStyle: TextStyle(color: QalamColors.teal.withValues(alpha: 0.5), fontSize: 16, letterSpacing: 0),
+                  filled: true,
+                  fillColor: QalamColors.cream,
+                  errorText: _errorMessage.isEmpty ? null : _errorMessage,
+                  errorStyle: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontSize: 14),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(15),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
-                onPressed: _verifyPasscode,
-                child: const Text("دخول", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               ),
-            ),
-          ],
+              const SizedBox(height: 40),
+
+              // 💡 زر الدخول
+              SizedBox(
+                width: double.infinity,
+                height: 55,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: QalamColors.sand,
+                    foregroundColor: QalamColors.teal,
+                    elevation: 5,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  ),
+                  onPressed: _verifyLogin,
+                  child: const Text("دخول آمن", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

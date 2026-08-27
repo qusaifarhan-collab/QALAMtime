@@ -16,18 +16,18 @@ class TestSettingsScreen extends StatefulWidget {
 }
 
 class _TestSettingsScreenState extends State<TestSettingsScreen> {
-  // متغيرات الإعدادات التي يختارها الطالب
-  bool _isTimed = true; // الافتراضي: بوقت
-  int _questionCount = 10; // الافتراضي: 10 أسئلة
-  String? _selectedYear; // السنة اختياري
+  // true = وضع التدريب (بدون وقت + ذكاء اصطناعي)
+  // false = وضع المحاكاة (وقت محسوب + بدون مساعدة)
+  bool _isTutorMode = true;
+  int _questionCount = 10;
+  String? _selectedYear;
 
-  // قائمة وهمية للسنوات المتاحة (سيتم جلبها لاحقاً من قاعدة البيانات إذا أردت)
   final List<String> _availableYears = ['الكل (الافتراضي)', '2023', '2024', '2025'];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF145A5C), // البترولي
+      backgroundColor: const Color(0xFF145A5C),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -36,80 +36,101 @@ class _TestSettingsScreenState extends State<TestSettingsScreen> {
           style: TextStyle(color: Color(0xFFE9E5D9), fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
+        iconTheme: const IconThemeData(color: Color(0xFFE9E5D9)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. تحديد نوع الاختبار (بوقت أم بدون وقت)
             const Text(
-              'نوع الاختبار:',
+              'اختر نظام الاختبار:',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFE9E5D9)),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _isTimed = true),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      decoration: BoxDecoration(
-                        color: _isTimed ? const Color(0xFFDCCDB7) : Colors.transparent,
-                        border: Border.all(color: const Color(0xFFDCCDB7)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.timer, color: _isTimed ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7)),
-                          const SizedBox(width: 8),
-                          Text(
-                            'وقت محسوب',
-                            style: TextStyle(
-                              color: _isTimed ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7),
-                              fontWeight: FontWeight.bold,
-                            ),
+            const SizedBox(height: 15),
+
+            // خيار وضع التدريب (Tutor Mode)
+            GestureDetector(
+              onTap: () => setState(() => _isTutorMode = true),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: _isTutorMode ? const Color(0xFFDCCDB7) : Colors.transparent,
+                  border: Border.all(color: const Color(0xFFDCCDB7), width: 2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.school, color: _isTutorMode ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7)),
+                        const SizedBox(width: 10),
+                        Text(
+                          'وضع التدريب (Tutor Mode)',
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: _isTutorMode ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7),
+                            fontWeight: FontWeight.bold,
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'بدون وقت محدد. تظهر الإجابة الصحيحة فورا بعد اختيارك مع إمكانية طلب شرح مفصل من المساعد الذكي (قلم AI).',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _isTutorMode ? const Color(0xFF145A5C) : const Color(0xFFE9E5D9).withOpacity(0.7),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 15),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _isTimed = false),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      decoration: BoxDecoration(
-                        color: !_isTimed ? const Color(0xFFDCCDB7) : Colors.transparent,
-                        border: Border.all(color: const Color(0xFFDCCDB7)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.timer_off, color: !_isTimed ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7)),
-                          const SizedBox(width: 8),
-                          Text(
-                            'بدون وقت',
-                            style: TextStyle(
-                              color: !_isTimed ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7),
-                              fontWeight: FontWeight.bold,
-                            ),
+              ),
+            ),
+            const SizedBox(height: 15),
+
+            // خيار وضع المحاكاة (Exam Mode)
+            GestureDetector(
+              onTap: () => setState(() => _isTutorMode = false),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: !_isTutorMode ? const Color(0xFFDCCDB7) : Colors.transparent,
+                  border: Border.all(color: const Color(0xFFDCCDB7), width: 2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.timer, color: !_isTutorMode ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7)),
+                        const SizedBox(width: 10),
+                        Text(
+                          'وضع المحاكاة (Exam Mode)',
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: !_isTutorMode ? const Color(0xFF145A5C) : const Color(0xFFDCCDB7),
+                            fontWeight: FontWeight.bold,
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'وقت محسوب لكل سؤال. لا تظهر الإجابات الصحيحة ولا يتوفر المساعد الذكي إلا بعد إنهاء الاختبار بالكامل.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: !_isTutorMode ? const Color(0xFF145A5C) : const Color(0xFFE9E5D9).withOpacity(0.7),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
             const SizedBox(height: 30),
 
-            // 2. تحديد عدد الأسئلة
             const Text(
               'عدد الأسئلة:',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFE9E5D9)),
@@ -133,7 +154,7 @@ class _TestSettingsScreenState extends State<TestSettingsScreen> {
                     value: _questionCount.toDouble(),
                     min: 5,
                     max: 100,
-                    divisions: 19, // قفزات (5, 10, 15... 100)
+                    divisions: 19,
                     onChanged: (value) {
                       setState(() {
                         _questionCount = value.toInt();
@@ -145,7 +166,6 @@ class _TestSettingsScreenState extends State<TestSettingsScreen> {
             ),
             const SizedBox(height: 30),
 
-            // 3. تحديد العام (اختياري)
             const Text(
               'تصفية حسب العام (اختياري):',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFE9E5D9)),
@@ -179,31 +199,29 @@ class _TestSettingsScreenState extends State<TestSettingsScreen> {
             ),
             const SizedBox(height: 50),
 
-            // زر الانطلاق إلى الاختبار!
             SizedBox(
               width: double.infinity,
               height: 55,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFDCCDB7), // الرملي
+                  backgroundColor: const Color(0xFFDCCDB7),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                 ),
                 onPressed: () {
-                  // هنا يتم تمرير الإعدادات إلى شاشة الأسئلة
+                  // التمرير الذكي: 0 يعني وضع التدريب (لا يوجد وقت)، 1 يعني وضع المحاكاة (يوجد وقت)
+                  String isTimedStr = _isTutorMode ? "0" : "1";
                   Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(
                       builder: (context) => QuizScreen(
-                        // التعديل الذكي: دمج الإعدادات في المتغير roomId مؤقتاً لتفهمها شاشة الأسئلة
-                        // صيغة التمرير: bank_ID_LIMIT_ISTIMED_YEAR
-                        roomId: 'bank_${widget.subjectId}_${_questionCount}_${_isTimed ? 1 : 0}_${_selectedYear ?? "ALL"}',
+                        roomId: 'bank_${widget.subjectId}_${_questionCount}_${isTimedStr}_${_selectedYear ?? "ALL"}',
                         studentName: widget.studentName,
                       ),
                     ),
                   );
                 },
                 child: const Text(
-                  'انطلق للاختبار 🚀',
+                  'انطلق للاختبار',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,

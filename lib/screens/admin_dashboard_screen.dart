@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/qalam_colors.dart';
 import 'host_control_screen.dart';
-import 'package:flutter/material.dart';
-import '../theme/qalam_colors.dart'; // إضافة النقطتين للرجوع للخلف
-//import '../live_quiz/host_control_screen.dart'; // توجيه المسار لمجلد live_quiz
-// import 'admin_create_quiz_screen.dart'; // ستحتاجه لاحقاً لإضافة الأسئلة
+import 'admin_institutions_screen.dart'; // 💡 تم ربط شاشة الجامعات لتبدأ رحلة إدخال الأسئلة
 
 class AdminDashboardScreen extends StatelessWidget {
   const AdminDashboardScreen({super.key});
@@ -28,23 +25,26 @@ class AdminDashboardScreen extends StatelessWidget {
             children: [
               const SizedBox(height: 20),
 
-              // الزر الأول: تجهيز أسئلة جديدة في البنك
+              // الزر الأول: ينقلك لتسلسل (الجامعة > الكلية > ... > الأسئلة)
               _buildAdminCard(
                 context,
-                title: 'تجهيز مسابقة جديدة (في البنك)',
-                subtitle: 'أضف حزمة أسئلة جديدة لقاعدة البيانات لتكون جاهزة للمسابقة',
+                title: 'إدارة بنك الأسئلة والمحتوى',
+                subtitle: 'إضافة وتعديل الجامعات، الكليات، المواد، والأسئلة',
                 icon: Icons.add_task,
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شاشة إضافة الأسئلة قيد التجهيز')));
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const AdminInstitutionsScreen()),
+                  );
                 },
               ),
               const SizedBox(height: 20),
 
-              // الزر الثاني: إدارة المسابقات المباشرة (شاشة PIN)
+              // الزر الثاني: إدارة المسابقات المباشرة
               _buildAdminCard(
                 context,
                 title: 'إدارة المسابقات المباشرة (Live)',
-                subtitle: 'اختر المادة، أنشئ غرفة (PIN)، وابدأ المسابقة',
+                subtitle: 'أنشئ غرفة (PIN)، وابدأ المسابقة التفاعلية',
                 icon: Icons.rocket_launch,
                 onTap: () {
                   Navigator.push(
@@ -74,7 +74,7 @@ class AdminDashboardScreen extends StatelessWidget {
 
   Widget _buildAdminCard(BuildContext context, {required String title, required String subtitle, required IconData icon, required VoidCallback onTap}) {
     return Card(
-      color: QalamColors.cream.withOpacity(0.1),
+      color: QalamColors.cream.withValues(alpha: 0.1), // تم إصلاح withOpacity
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
