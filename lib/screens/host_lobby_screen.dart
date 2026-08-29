@@ -1,9 +1,11 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class HostLobbyScreen extends StatefulWidget {
-  const HostLobbyScreen({super.key});
+  final int roomId; // المعرف الحقيقي للغرفة في قاعدة البيانات
+  final String pinCode;
+
+  const HostLobbyScreen({super.key, required this.roomId, required this.pinCode});
 
   @override
   State<HostLobbyScreen> createState() => _HostLobbyScreenState();
@@ -11,144 +13,126 @@ class HostLobbyScreen extends StatefulWidget {
 
 class _HostLobbyScreenState extends State<HostLobbyScreen> {
   final _supabase = Supabase.instance.client;
-  String _pinCode = '';
-  String? _roomId; // تم تعديل النوع إلى String لدعم الـ UUID
-  bool _isLoading = true;
+  bool _isStarting = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _createNewRoom();
-  }
-
-  Future<void> _createNewRoom() async {
-    try {
-      final random = Random();
-      final pin = (10000 + random.nextInt(90000)).toString();
-
-      final response = await _supabase.from('competition_rooms').insert({
-        'pin_code': pin,
-        'status': 'waiting',
-      }).select().single();
-
-      setState(() {
-        _pinCode = pin;
-        _roomId = response['id'].toString();
-        _isLoading = false;
-      });
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('حدث خطأ أثناء إنشاء الغرفة: $e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _startCompetition() async {
-    if (_roomId == null) return;
+  // دالة تغيير حالة الغرفة إلى active لتبدأ المسابقة عند جميع الطلاب
+  Future<void> _startQuiz() async {
+    setState(() => _isStarting = true);
     try {
       await _supabase
-          .from('competition_rooms')
+          .from('live_sessions')
           .update({'status': 'active'})
-          .eq('id', _roomId!);
+          .eq('id', widget.roomId);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('انطلقت المسابقة! يتم الآن عرض الأسئلة...')),
+          const SnackBar(content: Text('تم إطلاق المسابقة بنجاح!'), backgroundColor: Colors.green),
         );
+        // هنا يمكنك لاحقاً نقل المشرف لشاشة مراقبة نتائج الطلاب (Leaderboard Dashboard)
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ في بدء المسابقة: $e')),
+          SnackBar(content: Text('حدث خطأ: $e'), backgroundColor: Colors.red),
         );
       }
+    } finally {
+      if (mounted) setState(() => _isStarting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF1E5654),
+      backgroundColor: const Color(0xFF145A5C),
       appBar: AppBar(
-        title: const Text('غرفة الانتظار', style: TextStyle(color: Color(0xFF1E5654), fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFFDCCDB7),
+        title: Text('غرفة الانتظار (PIN: ${widget.pinCode})', style: const TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
         centerTitle: true,
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFFDCCDB7)))
-          : Column(
-        children: [
-          const SizedBox(height: 40),
-          const Text('انضموا الآن عبر الرمز:', style: TextStyle(fontSize: 24, color: Colors.white)),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 15),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-            child: Text(
-              _pinCode,
-              style: const TextStyle(fontSize: 60, fontWeight: FontWeight.bold, letterSpacing: 10, color: Color(0xFF1E5654)),
-            ),
-          ),
-          const SizedBox(height: 40),
-          const Text('الطلاب المنضمون:', style: TextStyle(fontSize: 20, color: Color(0xFFDCCDB7))),
-          const SizedBox(height: 10),
-          Expanded(
-            child: StreamBuilder<List<Map<String, dynamic>>>(
-              stream: _supabase
-                  .from('room_participants')
-                  .stream(primaryKey: ['id'])
-                  .eq('room_id', _roomId!),
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: Color(0xFFDCCDB7)));
-                final participants = snapshot.data!;
-                if (participants.isEmpty) {
-                  return const Center(child: Text('بانتظار دخول الطلاب...', style: TextStyle(color: Colors.white70, fontSize: 18)));
-                }
-                return GridView.builder(
-                  padding: const EdgeInsets.all(20),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    childAspectRatio: 3,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                  ),
-                  itemCount: participants.length,
-                  itemBuilder: (context, index) {
-                    return Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCCDB7).withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFDCCDB7)),
+      body: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          children: [
+            // جلب أسماء الطلاب لحظياً (Real-time)
+            Expanded(
+              child: StreamBuilder<List<Map<String, dynamic>>>(
+                // نستمع لجدول المشاركين الخاص بهذه الغرفة فقط
+                stream: _supabase
+                    .from('room_participants')
+                    .stream(primaryKey: ['id'])
+                    .eq('room_id', widget.roomId),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Center(child: Text('حدث خطأ في جلب البيانات', style: TextStyle(color: Colors.red)));
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator(color: Color(0xFFDCCDB7)));
+                  }
+
+                  final participants = snapshot.data!;
+
+                  return Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(color: const Color(0xFFE9E5D9), borderRadius: BorderRadius.circular(15)),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.people_alt, color: Color(0xFF145A5C), size: 30),
+                            const SizedBox(width: 15),
+                            Text(
+                              'الطلاب المنضمون: ${participants.length}',
+                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF145A5C)),
+                            ),
+                          ],
+                        ),
                       ),
-                      child: Text(
-                        participants[index]['student_name'] ?? '',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                      const SizedBox(height: 20),
+                      Expanded(
+                        child: participants.isEmpty
+                            ? const Center(child: Text('في انتظار انضمام الطلاب...', style: TextStyle(color: Color(0xFFE9E5D9), fontSize: 18)))
+                            : ListView.builder(
+                          itemCount: participants.length,
+                          itemBuilder: (context, index) {
+                            final studentName = participants[index]['student_name'] ?? 'طالب مجهول';
+                            return Card(
+                              color: const Color(0xFFDCCDB7),
+                              margin: const EdgeInsets.only(bottom: 10),
+                              child: ListTile(
+                                leading: const CircleAvatar(backgroundColor: Color(0xFF145A5C), child: Icon(Icons.person, color: Colors.white)),
+                                title: Text(studentName, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF145A5C))),
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    );
-                  },
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: SizedBox(
+
+            // زر إطلاق المسابقة
+            SizedBox(
               width: double.infinity,
               height: 60,
-              child: ElevatedButton(
+              child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFDCCDB7),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                 ),
-                onPressed: _startCompetition,
-                child: const Text('بدء المسابقة الآن', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1E5654))),
+                onPressed: _isStarting ? null : _startQuiz,
+                icon: _isStarting
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Color(0xFF145A5C)))
+                    : const Icon(Icons.rocket_launch, color: Color(0xFF145A5C), size: 28),
+                label: const Text('بدء المسابقة للجميع', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF145A5C))),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

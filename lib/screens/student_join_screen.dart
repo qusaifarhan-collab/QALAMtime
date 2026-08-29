@@ -18,7 +18,7 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
 
   Future<void> _joinRoom() async {
     final name = _nameController.text.trim();
-    // 💡 تنظيف الرمز من أي مسافات أو رموز زائدة (حل مشكلة الغرفة غير موجودة)
+    // تنظيف الرمز من أي مسافات أو رموز زائدة
     final cleanPin = _pinController.text.replaceAll(RegExp(r'\s+'), '').trim();
 
     if (name.isEmpty || cleanPin.isEmpty) {
@@ -35,7 +35,7 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
     try {
       final supabase = Supabase.instance.client;
 
-      // البحث في جدول live_sessions (وهو نفس الجدول الذي ينشئ فيه المشرف الغرفة)
+      // البحث في جدول live_sessions
       final roomResponse = await supabase
           .from('live_sessions')
           .select()
@@ -50,7 +50,7 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
         throw Exception('عذراً، المسابقة قد بدأت بالفعل أو انتهت');
       }
 
-      // إضافة الطالب لجدول المشاركين (بافتراض أن الجدول room_participants يقبل رقم الغرفة)
+      // إضافة الطالب لجدول المشاركين
       final roomId = roomResponse['id'];
       if (roomId != null) {
         await supabase.from('room_participants').insert({
@@ -64,7 +64,7 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
           context,
           MaterialPageRoute(
             builder: (context) => WaitingRoomScreen(
-              pinCode: cleanPin, // تمرير الرمز الحقيقي النظيف بدلاً من 123456
+              pinCode: cleanPin,
               studentName: name,
             ),
           ),
@@ -159,7 +159,6 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
               ),
               const SizedBox(height: 30),
 
-              // زر الدخول للمسابقة المباشرة
               SizedBox(
                 width: double.infinity,
                 height: 55,
@@ -181,7 +180,6 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
               ),
               const SizedBox(height: 15),
 
-              // فاصل
               Row(
                 children: const [
                   Expanded(child: Divider(color: Color(0xFFDCCDB7))),
@@ -194,7 +192,6 @@ class _StudentJoinScreenState extends State<StudentJoinScreen> {
               ),
               const SizedBox(height: 15),
 
-              // زر الانتقال لبنك الأسئلة المصنف
               SizedBox(
                 width: double.infinity,
                 height: 55,

@@ -27,13 +27,26 @@ subprojects {
 
 subprojects {
     afterEvaluate {
+        // 1. إجبار إعدادات الأندرويد الداخلية على Java 17 لجميع الحزم
+        if (project.plugins.hasPlugin("com.android.library") || project.plugins.hasPlugin("com.android.application")) {
+            project.extensions.configure<com.android.build.gradle.BaseExtension>("android") {
+                compileOptions {
+                    sourceCompatibility = JavaVersion.VERSION_17
+                    targetCompatibility = JavaVersion.VERSION_17
+                }
+            }
+        }
+
+        // 2. إجبار مهام الجافا
         tasks.withType<JavaCompile>().configureEach {
             sourceCompatibility = JavaVersion.VERSION_17.toString()
             targetCompatibility = JavaVersion.VERSION_17.toString()
         }
+
+        // 3. إجبار مهام الكوتلن
         tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-            compilerOptions {
-                jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            kotlinOptions {
+                jvmTarget = "17"
             }
         }
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'screens/focus_timer_screen.dart';
 import 'waiting_room_screen.dart';
+import 'screens/focus_timer_screen.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   const CreateRoomScreen({Key? key}) : super(key: key);
@@ -43,10 +44,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (context) => WaitingRoomScreen(
-          isHost: true,
-          durationMinutes: _selectedMinutes,
-          roomCode: 'X7K9P', // رمز عشوائي مؤقت للتجربة
+        builder: (context) => FocusTimerScreen(
         ),
       ),
     );

@@ -7,11 +7,19 @@ class LeaderboardScreen extends StatefulWidget {
   final String roomId;
   final String studentName;
 
+  // 💡 المتغيرات الجديدة التي طلبناها من شاشة الأسئلة
+  final int correctAnswers;
+  final int totalQuestions;
+  final int timeConsumed;
+
   const LeaderboardScreen({
     super.key,
     required this.finalScore,
     required this.roomId,
     required this.studentName,
+    required this.correctAnswers,
+    required this.totalQuestions,
+    required this.timeConsumed,
   });
 
   @override
@@ -39,14 +47,20 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final topStudents = await _competitionService.getLeaderboard(widget.roomId);
     */
 
-    // ---- محاكاة للنتيجة لتجربة التصميم الآن ----
+    // ---- محاكاة للنتيجة لتجربة التصميم الآن (تم إضافة الدرجات والوقت للوهميين) ----
     await Future.delayed(const Duration(seconds: 2));
     final topStudents = [
-      {'student_name': 'Dr. Ahmed', 'score': 4500},
-      {'student_name': 'Dr. Sarah', 'score': 4200},
-      {'student_name': widget.studentName, 'score': widget.finalScore}, // الطالب الحالي
-      {'student_name': 'Dr. Ali', 'score': 3100},
-      {'student_name': 'Dr. Fatima', 'score': 2800},
+      {'student_name': 'Dr. Ahmed', 'score': 4500, 'correct_answers': 10, 'total_questions': 10, 'time_consumed_seconds': 45},
+      {'student_name': 'Dr. Sarah', 'score': 4200, 'correct_answers': 9, 'total_questions': 10, 'time_consumed_seconds': 52},
+      {
+        'student_name': widget.studentName,
+        'score': widget.finalScore,
+        'correct_answers': widget.correctAnswers,
+        'total_questions': widget.totalQuestions,
+        'time_consumed_seconds': widget.timeConsumed,
+      }, // الطالب الحالي
+      {'student_name': 'Dr. Ali', 'score': 3100, 'correct_answers': 7, 'total_questions': 10, 'time_consumed_seconds': 60},
+      {'student_name': 'Dr. Fatima', 'score': 2800, 'correct_answers': 6, 'total_questions': 10, 'time_consumed_seconds': 65},
     ];
     // ترتيب تنازلي حسب النقاط
     topStudents.sort((a, b) => (b['score'] as int).compareTo(a['score'] as int));
@@ -107,10 +121,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 10.0),
           child: Column(
             children: [
-              // 1. بطاقة نتيجة الطالب الحالي (Your Score)
+              // 1. بطاقة نتيجة الطالب الحالي (تم إضافة الدرجة والوقت بداخلها)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 24),
+                padding: const EdgeInsets.only(top: 24, bottom: 15, left: 24, right: 24),
                 decoration: BoxDecoration(
                   color: QalamColors.cream,
                   borderRadius: BorderRadius.circular(24),
@@ -132,6 +146,34 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     ),
                     const SizedBox(height: 5),
                     const Text('Points', style: TextStyle(fontSize: 16, color: QalamColors.teal, fontWeight: FontWeight.bold)),
+
+                    // خط فاصل أنيق
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      child: Divider(color: QalamColors.teal.withOpacity(0.2), thickness: 2),
+                    ),
+
+                    // 💡 عرض الدرجة والوقت
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        Column(
+                          children: [
+                            const Text('الدرجة', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const SizedBox(height: 4),
+                            Text('${widget.correctAnswers}/${widget.totalQuestions}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.green.shade700)),
+                          ],
+                        ),
+                        Container(width: 2, height: 40, color: QalamColors.teal.withOpacity(0.2)),
+                        Column(
+                          children: [
+                            const Text('الوقت', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const SizedBox(height: 4),
+                            Text('${widget.timeConsumed} ث', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.orange.shade700)),
+                          ],
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -186,13 +228,21 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                             fontSize: isMe ? 18 : 16,
                           ),
                         ),
+                        // 💡 إضافة الدرجة والوقت تحت اسم كل طالب
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4.0),
+                          child: Text(
+                            'الدرجة: ${student['correct_answers']} | الوقت: ${student['time_consumed_seconds']} ث',
+                            style: TextStyle(fontSize: 12, color: QalamColors.teal.withOpacity(0.7), fontWeight: FontWeight.bold),
+                          ),
+                        ),
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
                               '${student['score']}',
-                              style: TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: isMe ? 18 : 16),
+                              style: TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: isMe ? 20 : 18),
                             ),
                             Text('pts', style: TextStyle(fontSize: 10, color: QalamColors.teal.withOpacity(0.7), fontWeight: FontWeight.bold)),
                           ],
@@ -220,7 +270,6 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: QalamColors.teal),
                   ),
                   onPressed: () {
-                    // العودة للصفحة الرئيسية وتفريغ مكدس الشاشات (Navigation Stack)
                     Navigator.of(context).popUntil((route) => route.isFirst);
                   },
                 ),

@@ -31,6 +31,11 @@ class _HostControlScreenState extends State<HostControlScreen> {
   String _sessionPin = '------';
   bool _isLoading = false;
 
+  // متغيرات صالة الانتظار في نفس الشاشة
+  bool _isRoomCreated = false;
+  String? _createdRoomId;
+  bool _isLaunching = false;
+
   @override
   void initState() {
     super.initState();
@@ -91,6 +96,7 @@ class _HostControlScreenState extends State<HostControlScreen> {
     }
   }
 
+  // إنشاء الغرفة والبقاء في نفس الشاشة
   Future<void> _createRealRoom() async {
     if (_selectedLecture == null || _selectedQuestionIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -100,30 +106,64 @@ class _HostControlScreenState extends State<HostControlScreen> {
     }
 
     setState(() => _isLoading = true);
-    // رقم متصل صافي 6 أرقام بدون أي مسافات
     final newPin = (100000 + dart_math.Random().nextInt(900000)).toString();
 
     try {
-      await _supabase.from('live_sessions').insert({
+      final response = await _supabase.from('live_sessions').insert({
         'pin': newPin,
         'status': 'waiting',
         'question_ids': _selectedQuestionIds,
+      }).select().single();
+
+      // تحويل الـ id إلى String لحل مشكلة الخطأ الأحمر
+      final roomId = response['id'].toString();
+
+      setState(() {
+        _sessionPin = newPin;
+        _createdRoomId = roomId;
+        _isRoomCreated = true; // سيتم تحديث الواجهة لعرض المنضمين
       });
 
-      setState(() => _sessionPin = newPin);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تم فتح الغرفة بنجاح! الرمز: $newPin'), backgroundColor: Colors.green),
+          const SnackBar(content: Text('تم فتح الغرفة! بانتظار دخول الطلاب...'), backgroundColor: Colors.green),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('حدث خطأ في إنشاء الغرفة'), backgroundColor: Colors.red),
+          SnackBar(content: Text('حدث خطأ في إنشاء الغرفة: $e'), backgroundColor: Colors.red),
         );
       }
     }
     setState(() => _isLoading = false);
+  }
+
+  // إطلاق المسابقة لجميع الطلاب
+  Future<void> _launchQuizToEveryone() async {
+    if (_createdRoomId == null) return;
+
+    setState(() => _isLaunching = true);
+    try {
+      await _supabase
+          .from('live_sessions')
+          .update({'status': 'active'})
+          .eq('id', _createdRoomId!);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إطلاق الاختبار لجميع الطلاب بنجاح! 🚀'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('حدث خطأ أثناء إطلاق الاختبار: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLaunching = false);
+    }
   }
 
   void _copyPin() {
@@ -194,7 +234,7 @@ class _HostControlScreenState extends State<HostControlScreen> {
                         child: SingleChildScrollView(
                           child: Column(
                             children: [
-                              // بطاقة الـ PIN المتصل
+                              // بطاقة الـ PIN المتصل (ستبقى ظاهرة دائماً)
                               Container(
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(20),
@@ -212,7 +252,6 @@ class _HostControlScreenState extends State<HostControlScreen> {
                                       ),
                                     ),
                                     const SizedBox(height: 12),
-                                    // أزرار النسخ والرابط المباشر
                                     if (_sessionPin != '------')
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.center,
@@ -228,17 +267,17 @@ class _HostControlScreenState extends State<HostControlScreen> {
                                             style: ElevatedButton.styleFrom(backgroundColor: QalamColors.teal, foregroundColor: Colors.white),
                                             onPressed: _copyDirectLink,
                                             icon: const Icon(Icons.link, size: 16),
-                                            label: const Text('نسخ رابط المسابقة'),
+                                            label: const Text('نسخ الرابط'),
                                           ),
                                         ],
                                       ),
                                     const SizedBox(height: 12),
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
-                                      children: const [
-                                        Icon(Icons.circle, color: Colors.red, size: 12),
-                                        SizedBox(width: 8),
-                                        Text('LIVE STATUS • Ready', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 13)),
+                                      children: [
+                                        Icon(Icons.circle, color: _isRoomCreated ? Colors.green : Colors.red, size: 12),
+                                        const SizedBox(width: 8),
+                                        Text(_isRoomCreated ? 'LIVE STATUS • Waiting for students' : 'LIVE STATUS • Ready', style: const TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 13)),
                                       ],
                                     ),
                                   ],
@@ -246,91 +285,133 @@ class _HostControlScreenState extends State<HostControlScreen> {
                               ),
                               const SizedBox(height: 25),
 
-                              _buildDropdown<Batch>('Select Batch', 'Choose a Batch...', Icons.school_outlined, _batches, _selectedBatch, _onBatchSelected, (b) => b.name),
-                              _buildDropdown<Course>('Select Subject', 'Choose a Subject...', Icons.menu_book_outlined, _courses, _selectedCourse, _onCourseSelected, (c) => c.name),
-                              _buildDropdown<Lecture>('Select Lectures', 'Choose Lectures...', Icons.play_lesson_outlined, _lectures, _selectedLecture, _onLectureSelected, (l) => l.title),
-                              const SizedBox(height: 15),
+                              // ==========================================
+                              // حالة 1: الغرفة لم تُنشأ بعد (عرض إعدادات الاختبار)
+                              // ==========================================
+                              if (!_isRoomCreated) ...[
+                                _buildDropdown<Batch>('Select Batch', 'Choose a Batch...', Icons.school_outlined, _batches, _selectedBatch, _onBatchSelected, (b) => b.name),
+                                _buildDropdown<Course>('Select Subject', 'Choose a Subject...', Icons.menu_book_outlined, _courses, _selectedCourse, _onCourseSelected, (c) => c.name),
+                                _buildDropdown<Lecture>('Select Lectures', 'Choose Lectures...', Icons.play_lesson_outlined, _lectures, _selectedLecture, _onLectureSelected, (l) => l.title),
+                                const SizedBox(height: 15),
 
-                              if (_selectedLecture != null && _questions.isNotEmpty)
-                                Container(
-                                  margin: const EdgeInsets.only(bottom: 20),
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(border: Border.all(color: QalamColors.teal, width: 1), borderRadius: BorderRadius.circular(12)),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('Select Questions (${_selectedQuestionIds.length}/${_questions.length}):', style: const TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: 14)),
-                                      const SizedBox(height: 8),
-                                      ListView.builder(
-                                        shrinkWrap: true,
-                                        physics: const NeverScrollableScrollPhysics(),
-                                        itemCount: _questions.length,
-                                        itemBuilder: (context, index) {
-                                          final qId = _questions[index]['id'].toString();
-                                          return CheckboxListTile(
-                                            contentPadding: EdgeInsets.zero,
-                                            activeColor: QalamColors.teal,
-                                            title: Text(_questions[index]['question_text'] ?? '', style: const TextStyle(fontSize: 13, color: QalamColors.teal), maxLines: 2),
-                                            value: _selectedQuestionIds.contains(qId),
-                                            onChanged: (val) {
-                                              setState(() {
-                                                if (val == true) _selectedQuestionIds.add(qId);
-                                                else _selectedQuestionIds.remove(qId);
-                                              });
-                                            },
-                                          );
-                                        },
-                                      ),
-                                    ],
+                                if (_selectedLecture != null && _questions.isNotEmpty)
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 20),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(border: Border.all(color: QalamColors.teal, width: 1), borderRadius: BorderRadius.circular(12)),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Select Questions (${_selectedQuestionIds.length}/${_questions.length}):', style: const TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: 14)),
+                                        const SizedBox(height: 8),
+                                        ListView.builder(
+                                          shrinkWrap: true,
+                                          physics: const NeverScrollableScrollPhysics(),
+                                          itemCount: _questions.length,
+                                          itemBuilder: (context, index) {
+                                            final qId = _questions[index]['id'].toString();
+                                            return CheckboxListTile(
+                                              contentPadding: EdgeInsets.zero,
+                                              activeColor: QalamColors.teal,
+                                              title: Text(_questions[index]['question_text'] ?? '', style: const TextStyle(fontSize: 13, color: QalamColors.teal), maxLines: 2),
+                                              value: _selectedQuestionIds.contains(qId),
+                                              onChanged: (val) {
+                                                setState(() {
+                                                  if (val == true) _selectedQuestionIds.add(qId);
+                                                  else _selectedQuestionIds.remove(qId);
+                                                });
+                                              },
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: QalamColors.sand,
+                                      foregroundColor: QalamColors.teal,
+                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                    ),
+                                    icon: _isLoading
+                                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: QalamColors.teal, strokeWidth: 2))
+                                        : const Icon(Icons.play_arrow_outlined, size: 28),
+                                    label: const Text('إنشاء الغرفة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                                    onPressed: _isLoading ? null : _createRealRoom,
                                   ),
                                 ),
+                              ]
+                              // ==========================================
+                              // حالة 2: الغرفة مُنشأة (عرض الطلاب المنضمين وزر بدء الاختبار)
+                              // ==========================================
+                              else ...[
+                                const Text('الطلاب المنضمون للغرفة:', style: TextStyle(color: QalamColors.teal, fontWeight: FontWeight.bold, fontSize: 18)),
+                                const SizedBox(height: 10),
 
-                              Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(color: Colors.white.withOpacity(0.4), borderRadius: BorderRadius.circular(12)),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: const [
-                                          Text('Bank Privacy', style: TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: 16)),
-                                          SizedBox(height: 4),
-                                          Text('Keep questions hidden from main bank until finished', style: TextStyle(color: QalamColors.teal, fontSize: 12)),
+                                StreamBuilder<List<Map<String, dynamic>>>(
+                                    stream: _supabase.from('room_participants').stream(primaryKey: ['id']).eq('room_id', _createdRoomId!),
+                                    builder: (context, snapshot) {
+                                      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: QalamColors.teal));
+
+                                      final participants = snapshot.data!;
+                                      return Column(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+                                            decoration: BoxDecoration(color: QalamColors.teal.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                                            child: Text('العدد الإجمالي: ${participants.length}', style: const TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal, fontSize: 16)),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          if (participants.isEmpty)
+                                            const Padding(
+                                              padding: EdgeInsets.all(20.0),
+                                              child: Text('في انتظار دخول الطلاب...', style: TextStyle(color: Colors.grey, fontSize: 16)),
+                                            )
+                                          else
+                                            ListView.builder(
+                                                shrinkWrap: true,
+                                                physics: const NeverScrollableScrollPhysics(),
+                                                itemCount: participants.length,
+                                                itemBuilder: (context, index) {
+                                                  return Card(
+                                                    color: Colors.white,
+                                                    elevation: 1,
+                                                    margin: const EdgeInsets.symmetric(vertical: 4),
+                                                    child: ListTile(
+                                                      leading: const CircleAvatar(backgroundColor: QalamColors.teal, child: Icon(Icons.person, color: Colors.white)),
+                                                      title: Text(participants[index]['student_name'] ?? 'مجهول', style: const TextStyle(fontWeight: FontWeight.bold, color: QalamColors.teal)),
+                                                    ),
+                                                  );
+                                                }
+                                            )
                                         ],
-                                      ),
-                                    ),
-                                    Transform.scale(
-                                      scale: 1.2,
-                                      child: Checkbox(
-                                        value: _bankPrivacy,
-                                        activeColor: Colors.green.shade600,
-                                        shape: const CircleBorder(),
-                                        onChanged: (val) => setState(() => _bankPrivacy = val ?? true),
-                                      ),
-                                    ),
-                                  ],
+                                      );
+                                    }
                                 ),
-                              ),
-                              const SizedBox(height: 24),
 
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: QalamColors.sand,
-                                    foregroundColor: QalamColors.teal,
-                                    padding: const EdgeInsets.symmetric(vertical: 16),
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                const SizedBox(height: 25),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: QalamColors.teal,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(vertical: 18),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                    ),
+                                    onPressed: _isLaunching ? null : _launchQuizToEveryone,
+                                    icon: _isLaunching
+                                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                                        : const Icon(Icons.rocket_launch, size: 28),
+                                    label: const Text('بدء الاختبار للجميع', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                                   ),
-                                  icon: _isLoading
-                                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: QalamColors.teal, strokeWidth: 2))
-                                      : const Icon(Icons.play_arrow_outlined, size: 28),
-                                  label: const Text('Start Competition', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                                  onPressed: _isLoading ? null : _createRealRoom,
                                 ),
-                              ),
+                              ],
                               const SizedBox(height: 20),
                             ],
                           ),
