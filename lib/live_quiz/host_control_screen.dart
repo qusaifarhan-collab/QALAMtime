@@ -76,11 +76,17 @@ class _HostControlScreenState extends State<HostControlScreen> {
     }
     setState(() => _isLoading = true);
     final newPin = (100000 + dart_math.Random().nextInt(900000)).toString();
+
+    // جلب إيميل المشرف الحالي
+    final currentEmail = _supabase.auth.currentUser?.email ?? 'مشرف غير معروف';
+
     try {
       await _supabase.from('live_sessions').insert({
         'pin': newPin,
         'status': 'waiting',
         'question_ids': _selectedQuestionIds,
+        'host_email': currentEmail, // 💡 تمت إضافة إيميل المشرف
+        'course_name': _selectedCourse?.name ?? 'غير محدد', // 💡 تمت إضافة اسم المادة
       });
       setState(() => _sessionPin = '${newPin.substring(0, 3)} ${newPin.substring(3, 6)}');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم فتح الغرفة! رمز الدخول: $newPin'), backgroundColor: Colors.green));

@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import '../theme/qalam_colors.dart';
 import 'host_control_screen.dart';
-import 'admin_institutions_screen.dart'; // 💡 تم ربط شاشة الجامعات لتبدأ رحلة إدخال الأسئلة
+import 'admin_institutions_screen.dart';
+import '../live_quiz/statistics_screen.dart'; // 💡 استدعاء ملف الإحصائيات
 
 class AdminDashboardScreen extends StatelessWidget {
-  const AdminDashboardScreen({super.key});
+  // 💡 إضافة المتغير الذي سيستقبل الإيميل من شاشة تسجيل الدخول
+  final String currentAdminEmail;
+
+  const AdminDashboardScreen({
+    super.key,
+    required this.currentAdminEmail, // 💡 أصبح إجبارياً عند فتح الشاشة
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -55,14 +62,21 @@ class AdminDashboardScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              // الزر الثالث: الإحصائيات
+              // 💡 الزر الثالث: الإحصائيات (تم ربطه بالمتغير الديناميكي بنجاح)
               _buildAdminCard(
                 context,
                 title: 'الإحصائيات والنتائج (Leaderboard)',
-                subtitle: 'عرض ترتيب الطلاب في المسابقات السابقة',
+                subtitle: 'عرض ترتيب الطلاب، دمج المسابقات السابقة، وتحليل النتائج',
                 icon: Icons.leaderboard,
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شاشة الإحصائيات قيد التجهيز')));
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => SupervisorStatisticsScreen(
+                        supervisorEmail: currentAdminEmail, // 💡 تمرير الإيميل إلى شاشة الإحصائيات
+                      ),
+                    ),
+                  );
                 },
               ),
             ],
@@ -74,7 +88,7 @@ class AdminDashboardScreen extends StatelessWidget {
 
   Widget _buildAdminCard(BuildContext context, {required String title, required String subtitle, required IconData icon, required VoidCallback onTap}) {
     return Card(
-      color: QalamColors.cream.withValues(alpha: 0.1), // تم إصلاح withOpacity
+      color: QalamColors.cream.withValues(alpha: 0.1),
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),

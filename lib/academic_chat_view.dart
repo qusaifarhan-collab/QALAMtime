@@ -23,7 +23,7 @@ class _AcademicChatViewState extends State<AcademicChatView> {
   @override
   void initState() {
     super.initState();
-    _messages.add({'sender': 'ai', 'text': 'أهلاً بك يا دكتور! أنا المساعد الأكاديمي "قلم AI". تفضل بطرح أي سؤال طبي.'});
+    _messages.add({'sender': 'ai', 'text': 'أهلاً بك يا عزيزي الطالب أنا المساعد الأكاديمي "قلم AI". تفضل بطرح أي سؤال.'});
   }
 
   Future<void> _sendMessage() async {
